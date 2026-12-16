@@ -202,6 +202,9 @@ const STATIC_MIME_TYPES: Record<string, string> = {
 };
 
 export interface ServerOptions {
+  /** Hosted deployments inject their own per-account provider; no shared BYOK configuration. */
+  providerService?: ProviderService;
+  disableLocalIntegrations?: boolean;
   jobLimits?: JobLimits;
   // Standalone owns the entire local store. A hosted adapter must supply
   // authorization before sharing a backend between users.
@@ -361,9 +364,9 @@ export async function createServer(
     watcher.watchProjectsRoot(store);
   }
 
-  const providers = options.configPath
+  const providers = options.providerService ?? (options.configPath
     ? new ProviderService(options.configPath)
-    : getProviderService();
+    : getProviderService());
 
   const tracker = new OpenTvTracker({
     configFilePath: providers.configPath,
@@ -479,7 +482,7 @@ export async function createServer(
   const agentModels = createAgentService({
     link: createLink(() => providers.getAgentLinkProfile()),
   });
-  await agentModels.recover().catch(() => console.warn('Agent configuration recovery pending'));
+  if (!options.disableLocalIntegrations) await agentModels.recover().catch(() => console.warn('Agent configuration recovery pending'));
   api.route('/agent-models', agentRoutes(agentModels));
 
   // Global error handler

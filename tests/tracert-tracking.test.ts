@@ -830,26 +830,12 @@ describe('OpenDesign TV Tracert Tracking Integration Tests', () => {
     }
   });
 
-  it('enforces canonical GitHub referral UTM params on OpenDesign Go links in README and install.md', async () => {
-    const cases: Array<{ file: string; expectedContent: string }> = [
-      { file: 'README.md', expectedContent: 'readme_en' },
-      { file: 'README.zh-CN.md', expectedContent: 'readme_zh' },
-      { file: 'README.ja.md', expectedContent: 'readme_ja' },
-      { file: 'README.ko.md', expectedContent: 'readme_ko' },
-      { file: 'install.md', expectedContent: 'install_md' },
-    ];
-
-    for (const { file, expectedContent } of cases) {
+  it('uses Dispike product and account links without upstream affiliate links in the fork documentation', async () => {
+    for (const file of ['README.md', 'README.zh-CN.md', 'README.ja.md', 'README.ko.md', 'install.md']) {
       const text = await readFile(path.join(REPO_ROOT, file), 'utf8');
-      const matches = text.match(/https:\/\/go\.open-design\.ai[^\s)"'<>]*/g) ?? [];
-      assert.ok(matches.length > 0, `Expected at least one go.open-design.ai link in ${file}`);
-      for (const rawLink of matches) {
-        const parsed = new URL(rawLink.replaceAll('&amp;', '&'));
-        assert.equal(parsed.searchParams.get('utm_source'), 'github', `${file}: ${rawLink}`);
-        assert.equal(parsed.searchParams.get('utm_medium'), 'referral', `${file}: ${rawLink}`);
-        assert.equal(parsed.searchParams.get('utm_campaign'), 'opentv', `${file}: ${rawLink}`);
-        assert.equal(parsed.searchParams.get('utm_content'), expectedContent, `${file}: ${rawLink}`);
-      }
+      assert.ok(text.includes('https://drama.dispike.com'), file);
+      assert.ok(text.includes('https://dispike.com'), file);
+      assert.equal(/https:\/\/go\.open-design\.ai/.test(text), false, file);
     }
   });
 

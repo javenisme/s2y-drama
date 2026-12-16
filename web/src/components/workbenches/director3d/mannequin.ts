@@ -342,7 +342,7 @@ export function applyActorPose(
 
 /**
  * Creates an articulated 3D sculptural human mannequin rig grounded at y = 0,
- * facing local +X so it matches OpenTV's Stage3DActor rotationY convention.
+ * facing local +X so it matches Dispike Drama's Stage3DActor rotationY convention.
  */
 export function createArticulatedMannequin(
   actor: Stage3DActor,

@@ -110,7 +110,7 @@ export function PricingModal({ triggerHookId }: { triggerHookId?: OpenTvHookId }
               <div style={{ minWidth: 0 }}>
                 <div className="otv-member-eyebrow">
                   <RiVipCrown2Line size={12} />
-                  <span>{isZh ? 'OpenDesign TV 会员与成本优势' : 'OpenDesign TV Membership & Cost Advantage'}</span>
+                  <span>{isZh ? 'Dispike Drama 会员与成本优势' : 'Dispike Drama Membership & Cost Advantage'}</span>
                 </div>
                 <h3 className="otv-member-pass-title">
                   {isZh
@@ -297,7 +297,7 @@ export function PricingModal({ triggerHookId }: { triggerHookId?: OpenTvHookId }
                       icon={<RiLoginBoxLine size={13} aria-hidden="true" />}
                       onClick={() => void loginOpenDesign({ hookId: 'pricing_modal_signin', entryId })}
                     >
-                      <span>{isZh ? '登录开通 OpenDesign Cloud' : 'Sign in to OpenDesign Cloud'}</span>
+                      <span>{isZh ? '登录开通 OpenDesign Cloud' : 'Sign in to Dispike Cloud'}</span>
                     </Button>
                     <AttributedOutboundLink
                       targetKind="pricing"

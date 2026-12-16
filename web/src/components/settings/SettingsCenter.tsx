@@ -233,7 +233,7 @@ export function SettingsCenter() {
               <h1 className="otv-sc-page-title">{isZh ? '账号' : 'Account'}</h1>
               <p className="otv-sc-page-desc">
                 {isZh
-                  ? '登录 OpenDesign 账号后，可一键使用所有内置 Agent 与多模态模型，并同步个人或团队工作区余额；不登录也可完全使用本地 BYOK 供应商。'
+                  ? '登录 Dispike 账号后，可一键使用所有内置 Agent 与多模态模型，并同步个人或团队工作区余额；不登录也可完全使用本地 BYOK 供应商。'
                   : 'Sign in with OpenDesign to unlock cloud Agents, multimodal models, and personal or team workspace balances, or stay local with your own API keys.'}
               </p>
             </div>
@@ -246,7 +246,7 @@ export function SettingsCenter() {
                       size="md"
                       variant="accent"
                       fallback={accountAvatarInitial}
-                      alt={accountStatus.displayName || accountStatus.email || 'OpenDesign TV'}
+                      alt={accountStatus.displayName || accountStatus.email || 'Dispike Drama'}
                     />
                   ) : (
                     <ProviderAvatar providerId="opendesign" size="lg" />
@@ -260,7 +260,7 @@ export function SettingsCenter() {
                             ? (isZh ? '正在同步登录状态…' : 'Checking sign-in status…')
                             : accountStatus?.reauthRequired
                               ? (isZh ? '授权已失效，请重新登录' : 'Authorization expired. Sign in again.')
-                              : (isZh ? '未登录 OpenDesign' : 'Not signed in')}
+                              : (isZh ? '未登录 Dispike' : 'Not signed in')}
                       </span>
                       <span
                         className={
@@ -350,7 +350,7 @@ export function SettingsCenter() {
                       icon={accountBusy ? undefined : <RiLoginBoxLine size={13} aria-hidden="true" />}
                       onClick={() => void handleAccountLogin()}
                     >
-                      <span>{isZh ? '登录 OpenDesign' : 'Sign in'}</span>
+                      <span>{isZh ? '登录 Dispike' : 'Sign in'}</span>
                     </Button>
                   )}
                 </div>
@@ -582,8 +582,8 @@ export function SettingsCenter() {
         : accountStatus.signedIn
           ? `${plan ? `OpenDesign ${plan}` : pendingPlanLabel(isZh)} · ${scope.displayName}`
           : isZh
-            ? 'OpenDesign TV 开源社区版'
-            : 'OpenDesign TV Open Source';
+            ? 'Dispike Drama 开源社区版'
+            : 'Dispike Drama Open Source';
       const usageSubdesc = accountStatus?.signedIn
         ? accountStatus.billing
           ? isZh
@@ -872,8 +872,8 @@ export function SettingsCenter() {
               </h1>
               <p className="otv-sc-page-desc">
                 {isZh
-                  ? `将 OpenDesign TV 的 ${mcpToolCount == null ? '' : `${mcpToolCount} 个 `}Headless 项目、画布、资源与导出工具暴露给外部 Codex、Claude Code、Antigravity、Cursor、WorkBuddy 或 DeepSeek。`
-                  : `Connect Codex, Claude Code, Antigravity, Cursor, WorkBuddy, or DeepSeek to OpenDesign TV’s ${mcpToolCount == null ? '' : `${mcpToolCount} `}Headless MCP tools.`}
+                  ? `将 Dispike Drama 的 ${mcpToolCount == null ? '' : `${mcpToolCount} 个 `}Headless 项目、画布、资源与导出工具暴露给外部 Codex、Claude Code、Antigravity、Cursor、WorkBuddy 或 DeepSeek。`
+                  : `Connect Codex, Claude Code, Antigravity, Cursor, WorkBuddy, or DeepSeek to Dispike Drama’s ${mcpToolCount == null ? '' : `${mcpToolCount} `}Headless MCP tools.`}
               </p>
             </div>
 
@@ -1251,7 +1251,7 @@ export function SettingsCenter() {
             <div className="otv-sc-page-header">
               <h1 className="otv-sc-page-title">{isZh ? '外观' : 'Appearance'}</h1>
               <p className="otv-sc-page-desc">
-                {isZh ? '自定义 OpenDesign TV 工作区的显示主题。' : 'Customize how OpenDesign TV looks on this device.'}
+                {isZh ? '自定义 Dispike Drama 工作区的显示主题。' : 'Customize how Dispike Drama looks on this device.'}
               </p>
             </div>
 
@@ -1333,8 +1333,8 @@ export function SettingsCenter() {
                   <h2 className="otv-sc-card-title">{isZh ? '无障碍与动效' : 'Accessibility'}</h2>
                   <p className="otv-sc-card-sub">
                     {isZh
-                      ? 'OpenDesign TV 自动遵循系统「减弱动态效果」与高对比度焦点设置。'
-                      : 'OpenDesign TV automatically respects your operating system reduced-motion and focus preferences.'}
+                      ? 'Dispike Drama 自动遵循系统「减弱动态效果」与高对比度焦点设置。'
+                      : 'Dispike Drama automatically respects your operating system reduced-motion and focus preferences.'}
                   </p>
                 </div>
               </div>
@@ -1362,7 +1362,7 @@ export function SettingsCenter() {
             <div className="otv-sc-card">
               <div className="otv-sc-row">
                 <div className="otv-sc-row-info">
-                  <div className="otv-sc-row-label">{isZh ? '帮助改进 OpenDesign TV' : 'Help us improve'}</div>
+                  <div className="otv-sc-row-label">{isZh ? '帮助改进 Dispike Drama' : 'Help us improve'}</div>
                   <div className="otv-sc-row-desc">
                     {trackingStatus.locked
                       ? isZh
@@ -1374,7 +1374,7 @@ export function SettingsCenter() {
                           : 'Browser Do Not Track is enabled, so anonymous telemetry is paused.'
                         : isZh
                           ? '分享匿名功能使用统计以帮助改进体验。你的项目、提示词、密钥和素材绝不会被发送。'
-                          : 'Share anonymous feature usage to help improve OpenDesign TV. Your projects, prompts, keys, and media are never sent.'}
+                          : 'Share anonymous feature usage to help improve Dispike Drama. Your projects, prompts, keys, and media are never sent.'}
                   </div>
                 </div>
                 <Button
@@ -1382,7 +1382,7 @@ export function SettingsCenter() {
                   variant="plain"
                   role="switch"
                   aria-checked={telemetryChecked}
-                  aria-label={isZh ? '帮助改进 OpenDesign TV' : 'Help us improve'}
+                  aria-label={isZh ? '帮助改进 Dispike Drama' : 'Help us improve'}
                   disabled={telemetryLocked}
                   data-testid="telemetry-toggle"
                   className="otv-sc-switch"
@@ -1484,7 +1484,7 @@ export function SettingsCenter() {
                 style={{ textDecoration: 'none', color: 'inherit' }}
               >
                 <div className="otv-sc-row-info">
-                  <div className="otv-sc-row-label">{isZh ? 'OpenDesign TV 使用指南与案例' : 'OpenDesign TV Guide & Examples'}</div>
+                  <div className="otv-sc-row-label">{isZh ? 'Dispike Drama 使用指南与案例' : 'Dispike Drama Guide & Examples'}</div>
                   <div className="otv-sc-row-desc">
                     {isZh ? '了解短剧/漫剧无限画布管线、1/10 成本模型选型与 MCP 接入方式' : 'Learn infinite-canvas drama pipelines, 1/10th-cost model routing, and MCP setup.'}
                   </div>
@@ -1536,17 +1536,17 @@ export function SettingsCenter() {
       );
     }
 
-    // About OpenTV
+    // About Dispike Drama
     return (
       <div className="otv-sc-page">
         <div className="otv-sc-page-inner">
           <div className="otv-sc-page-header">
-            <h1 className="otv-sc-page-title">{isZh ? '关于 OpenDesign TV' : 'About OpenDesign TV'}</h1>
+            <h1 className="otv-sc-page-title">{isZh ? '关于 Dispike Drama' : 'About Dispike Drama'}</h1>
           </div>
 
           <div className="otv-sc-card">
             <div className="otv-sc-about-hero">
-              <div className="otv-sc-about-logo" aria-label="OpenDesign TV">
+              <div className="otv-sc-about-logo" aria-label="Dispike Drama">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="-16 -16 323 323"
@@ -1566,7 +1566,7 @@ export function SettingsCenter() {
                   />
                 </svg>
               </div>
-              <h2 className="otv-sc-page-title" style={{ marginTop: 'var(--od-space-4)' }}>OpenDesign TV Studio</h2>
+              <h2 className="otv-sc-page-title" style={{ marginTop: 'var(--od-space-4)' }}>Dispike Drama Studio</h2>
               <p className="otv-sc-page-desc">
                 {isZh
                   ? '开源本地无限画布 AI 影视创作工作室 — Higgsfield & LibTV 开源替代'

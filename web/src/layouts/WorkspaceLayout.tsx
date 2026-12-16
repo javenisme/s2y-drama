@@ -1,3 +1,5 @@
+import { HOSTED } from '../dispike/environment';
+import { DispikeDirectorPanel } from '../dispike/DirectorPanel';
 import {
   use,
   useCallback,
@@ -490,11 +492,11 @@ export function WorkspaceLayout() {
   }
 
   const hostChrome = !use(PortalContainer) && isHostChromeMode();
-  const showAgentLauncher = !hostChrome && agentDock === 'closed';
-  const showDockedAgent = !hostChrome && agentDock === 'sidebar';
+  const showAgentLauncher = !HOSTED && !hostChrome && agentDock === 'closed';
+  const showDockedAgent = !HOSTED && !hostChrome && agentDock === 'sidebar';
   const rawActiveWidth = dragAgentWidth ?? savedAgentWidth;
   const effectiveAgentWidth =
-    panelDock === 'sidebar' && rawActiveWidth !== null
+    !HOSTED && panelDock === 'sidebar' && rawActiveWidth !== null
       ? clampAgentWidth(rawActiveWidth, maxAgentWidth)
       : null;
   const workspaceStyle =
@@ -510,7 +512,7 @@ export function WorkspaceLayout() {
         ref={workspaceRef}
         className="otv-workspace"
         style={workspaceStyle}
-        data-agent-open={!hostChrome && agentDock !== 'closed' ? 'true' : 'false'}
+        data-agent-open={!HOSTED && !hostChrome && agentDock !== 'closed' ? 'true' : 'false'}
         data-agent-dock={!hostChrome ? agentDock : 'closed'}
         data-drawer-pinned={drawerPinned ? 'true' : 'false'}
         data-resizing={isResizing ? 'true' : undefined}
@@ -549,7 +551,8 @@ export function WorkspaceLayout() {
             <span className="otv-workspace-splitter-pill" aria-hidden="true" />
           </div>
         )}
-        {!hostChrome && panelDock !== 'closed' && (
+        {HOSTED && <DispikeDirectorPanel />}
+        {!HOSTED && !hostChrome && panelDock !== 'closed' && (
           <LazyBoundary
             variant={panelDock === 'sidebar' ? 'panel' : 'floating-panel'}
             resetKey={`agent:${projectId ?? ''}`}

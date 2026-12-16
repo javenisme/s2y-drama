@@ -38,13 +38,13 @@ function errorCode(error: unknown) {
 
 function describeError(code: string | undefined, zh: boolean) {
   switch (code) {
-    case 'not_signed_in': return zh ? '请先登录 OpenDesign GO。' : 'Sign in to OpenDesign GO first.';
+    case 'not_signed_in': return zh ? '请先登录 Dispike GO。' : 'Sign in to Dispike GO first.';
     case 'key_missing': return zh ? '请重新授权 OpenDesign GO。' : 'Reauthorize OpenDesign GO to continue.';
     case 'unsupported': return zh ? '此 Agent 暂不支持切换。' : 'This Agent does not support switching.';
     case 'conflict': return zh ? '配置已变动，请刷新后重试。' : 'Configuration changed. Refresh and try again.';
     case 'preview_expired': return zh ? '预览已过期，请重新预览。' : 'Preview expired. Preview the changes again.';
     case 'link_failed': return zh ? '拉取 GO 模型失败，请检查网络后重试。' : 'Could not load GO models. Check your connection and try again.';
-    case 'forbidden': return zh ? '仅允许从本机 OpenDesign TV 页面操作。' : 'Use the OpenDesign TV page on this computer to make changes.';
+    case 'forbidden': return zh ? '仅允许从本机 Dispike Drama 页面操作。' : 'Use the Dispike Drama page on this computer to make changes.';
     case 'invalid_request': return zh ? '请求无效，请刷新页面后重试。' : 'Invalid request. Refresh the page and try again.';
     case 'invalid_state': return zh ? '切换记录已损坏或版本不受支持。' : 'The saved switching data is damaged or uses an unsupported version.';
     case 'recovery_failed': return zh ? '部分配置文件恢复失败，请检查备份后重试。' : 'Some configuration files could not be recovered. Check the backups and try again.';

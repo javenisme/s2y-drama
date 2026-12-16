@@ -445,8 +445,8 @@ export function RootLayout() {
                 <RiAlertLine size={14} style={{ color: 'var(--otv-gold)' }} aria-hidden="true" />
                 <span>
                   {locale === 'zh-CN'
-                    ? 'OpenDesign 登录态已过期，当前画布与提示词已保留。'
-                    : 'Your OpenDesign session expired. Your canvas and prompts are safely preserved.'}
+                    ? 'Dispike 登录态已过期，当前画布与提示词已保留。'
+                    : 'Your Dispike session expired. Your canvas and prompts are safely preserved.'}
                 </span>
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--od-space-6)' }}>

@@ -274,7 +274,7 @@ export function LocalH3Card() {
             )}
             {localProvider && isReadyRunning && (
               <span className="otv-badge otv-badge-success">
-                {isZh ? '已接入 OpenDesign TV' : 'Connected'}
+                {isZh ? '已接入 Dispike Drama' : 'Connected'}
               </span>
             )}
           </div>
@@ -291,8 +291,8 @@ export function LocalH3Card() {
                 ? error
                 : isReadyRunning && localProvider
                   ? isZh
-                    ? '本地 MiniMax H3 推理引擎与完整权重已就绪并接入 OpenDesign TV，可直接回画布免费生成视频。'
-                    : 'Local MiniMax H3 engine and full weights are ready and connected to OpenDesign TV — generate locally at $0.'
+                    ? '本地 MiniMax H3 推理引擎与完整权重已就绪并接入 Dispike Drama，可直接回画布免费生成视频。'
+                    : 'Local MiniMax H3 engine and full weights are ready and connected to Dispike Drama — generate locally at $0.'
                   : report
                     ? formatLocalH3Summary(report, summaryLocale)
                     : null}

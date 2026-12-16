@@ -191,7 +191,7 @@ export const DockModelPickerContent: React.FC<DockModelPickerContentProps> = ({
             icon={<RiLoginBoxLine size={11} aria-hidden="true" />}
             onClick={onSignIn}
           >
-            <span>{isZh ? '登录 OpenDesign' : 'Sign in'}</span>
+            <span>{isZh ? '登录 Dispike' : 'Sign in'}</span>
           </Button>
         </div>
       )}

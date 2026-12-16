@@ -334,7 +334,7 @@ export function ModelProvidersSection() {
           message: formatLocalApiError(
             error,
             isZh,
-            isZh ? '连接测试失败，请确认本地 OpenDesign TV 服务正在运行后重试。' : 'Connection test failed.',
+            isZh ? '连接测试失败，请确认本地 Dispike Drama 服务正在运行后重试。' : 'Connection test failed.',
           ),
         });
       }
@@ -420,7 +420,7 @@ export function ModelProvidersSection() {
   const isFiltering = Boolean(modelQuery.trim() || modality !== 'all');
   const emptyModels = () => {
     if (!activeProvider) return null;
-    if (signedOut) return isZh ? '请先登录 OpenDesign，再同步模型。' : 'Sign in to OpenDesign to sync models.';
+    if (signedOut) return isZh ? '请先登录 Dispike，再同步模型。' : 'Sign in to Dispike to sync models.';
     if (loadingModels) return isZh ? '正在同步模型列表…' : 'Syncing models…';
     if (isFiltering && providerModels.length > 0) {
       if (!modelQuery.trim() && activeProviderWarnings.some(w =>
@@ -688,7 +688,7 @@ export function ModelProvidersSection() {
                                 .join(' · ');
                             })()
                           : isZh
-                            ? '登录 OpenDesign 账号后自动解锁全套文本、图片、视频与音频模型'
+                            ? '登录 Dispike 账号后自动解锁全套文本、图片、视频与音频模型'
                             : 'Sign in with OpenDesign to use all text, image, video, and audio models automatically'
                         : activeProvider.notes || activeProvider.id}
                     </p>

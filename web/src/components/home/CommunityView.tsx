@@ -413,8 +413,8 @@ export function CommunityView({ mode }: { mode: 'academy' | 'featured' | 'challe
         >
           <p className="otv-muted" style={{ margin: 0, maxWidth: 680 }}>
             {locale === 'zh-CN'
-              ? '使用 OpenDesign TV + MiniMax H3 ($0.015/s) / HappyWan ($0.045/s) 制作 30 秒以上完整短剧或漫剧，单集成本控制在 $0.5 以内即可参赛。'
-              : 'Produce a 30s+ short drama or motion comic under $0.50 per episode using OpenDesign TV and 1/10-cost video models.'}
+              ? '使用 Dispike Drama + MiniMax H3 ($0.015/s) / HappyWan ($0.045/s) 制作 30 秒以上完整短剧或漫剧，单集成本控制在 $0.5 以内即可参赛。'
+              : 'Produce a 30s+ short drama or motion comic under $0.50 per episode using Dispike Drama and 1/10-cost video models.'}
           </p>
         </div>
 

@@ -51,7 +51,7 @@ export const en = {
     undoFailed: 'Could not restore the node. Refresh the canvas and try again.',
   },
   app: {
-    name: 'OpenDesign TV',
+    name: 'Dispike Drama',
     tagline: 'Local-First · Agent-Native Infinite-Canvas AI Video & Short Drama Studio',
     home: 'Create',
     adaptDrama: 'Drama Adapt',
@@ -323,7 +323,7 @@ export const en = {
     refreshFailed: 'Failed to refresh templates. Check your connection and try again.',
     refreshSyncFailed: 'Could not sync online templates. Showing local cached templates.',
     challengeTitle: 'Creator Challenge',
-    academyTitle: 'OpenDesign TV Creator Academy',
+    academyTitle: 'Dispike Drama Creator Academy',
     comingSoon: {
       challenge: { title: 'The Creator Challenge is almost here', desc: 'Prompts and prizes are on the way. Start a short drama or motion comic now and enter it when the challenge opens.' },
       academy: { title: 'Creator Academy is coming soon', desc: 'Lessons are on the way. Head home and make your first piece from a single prompt or a template.' },
@@ -343,7 +343,7 @@ export const en = {
     computerControl: 'Desktop & Files',
     other: 'Other',
     feedback: 'Feedback',
-    about: 'About OpenDesign TV',
+    about: 'About Dispike Drama',
     agentModelsTab: 'Agent Models',
     genModelsTab: 'Generation Models',
     addProvider: 'Add Provider',
@@ -368,9 +368,9 @@ export const en = {
     pricingTitle: 'Membership & Plans',
     exportTitle: 'Export & Share',
     shortcutsTitle: 'Canvas Keyboard Shortcuts',
-    helpTitle: 'OpenDesign TV Guide',
+    helpTitle: 'Dispike Drama Guide',
     selectFolderFailed: 'Could not select folder',
-    linkFolderTitle: 'Link Local Folder as OpenDesign TV Project',
+    linkFolderTitle: 'Link Local Folder as Dispike Drama Project',
     canvasDelete: {
       title: 'Delete canvas?',
       activeBadge: 'Active canvas',

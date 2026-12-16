@@ -1,3 +1,4 @@
+import { HOSTED } from '../../dispike/environment';
 import { MediaThumbnail } from '@/components/common/MediaThumbnail';
 import { use } from 'react';
 import { PortalContainer } from '../../productRoot';
@@ -916,7 +917,7 @@ const StandardNodeParamDock: React.FC<NodeParamDockProps> = ({
   const currentTake = node.data.activeTakeIndex ?? takes.length - 1;
   const visualTake = node.type === 'video' || node.type === 'image' ? activeVisualTake(node.data) : undefined;
   const output = visualTake?.outputAssets?.[0];
-  const cost = takes[currentTake]?.costUsd ?? node.data.lastCostUsd;
+  const cost = HOSTED ? undefined : takes[currentTake]?.costUsd ?? node.data.lastCostUsd;
   const updateNode = useAppStore((s) => s.updateNode);
   const connectNodes = useAppStore((s) => s.connectNodes);
   const deleteEdges = useAppStore((s) => s.deleteEdges);
@@ -3369,7 +3370,7 @@ const StandardNodeParamDock: React.FC<NodeParamDockProps> = ({
                   icon={<RiLoginBoxLine size={11} aria-hidden="true" />}
                   onClick={() => void loginOpenDesign({ hookId: 'model_manager_signin' })}
                 >
-                  {isZh ? '登录 OpenDesign' : 'Sign in'}
+                  {isZh ? '登录 Dispike' : 'Sign in'}
                 </Button>
               ) : nodeModelCheck.suggestedModel ? (
                 <Button

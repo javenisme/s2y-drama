@@ -146,7 +146,7 @@ export function ModelManagerPanel() {
           message: formatLocalApiError(
             err,
             locale === 'zh-CN',
-            locale === 'zh-CN' ? '连接测试失败，请确认本地 OpenDesign TV 服务正在运行后重试。' : 'Test error',
+            locale === 'zh-CN' ? '连接测试失败，请确认本地 Dispike Drama 服务正在运行后重试。' : 'Test error',
           ),
         },
       }));

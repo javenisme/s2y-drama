@@ -88,7 +88,7 @@ function canonicalizeAgentId(raw?: string): string {
 }
 
 function agentShortBadge(agent: LocalAgentInfo, isZh: boolean): string {
-  if (agent.id === 'opentv-native') return 'OpenDesign TV';
+  if (agent.id === 'opentv-native') return 'Dispike Drama';
   if (agent.id === 'codex') return 'Codex';
   if (agent.id === 'claude' || agent.id === 'openclaude') return 'Claude';
   if (agent.id === 'gemini') return 'Gemini';
@@ -185,7 +185,7 @@ export const AgentModelPicker = React.memo<AgentModelPickerProps>(({
     });
     const entry: LocalAgentInfo = {
       id: 'opentv-native',
-      label: isZh ? 'OpenDesign TV 智能导演' : 'OpenDesign TV Native',
+      label: isZh ? 'Dispike Drama 智能导演' : 'Dispike Drama Native',
       bin: 'builtin',
       installed: true,
       supportsMcp: true,
@@ -861,7 +861,7 @@ export const AgentModelPicker = React.memo<AgentModelPickerProps>(({
                                   <span>
                                     {isZh
                                       ? `该 Agent 仅支持纯对话，无法直接操控画布节点与生成素材。`
-                                      : `This Agent runs in chat-only mode and cannot control OpenDesign TV canvas tools.`}
+                                      : `This Agent runs in chat-only mode and cannot control Dispike Drama canvas tools.`}
                                   </span>
                                   <Button
                                     variant="plain"

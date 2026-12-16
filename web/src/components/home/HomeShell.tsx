@@ -1,3 +1,4 @@
+import { HOSTED } from '../../dispike/environment';
 import { PortalContainer } from '../../productRoot';
 import { use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import RiKanbanView from 'open-design-ui/icons/kanban-view';

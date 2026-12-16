@@ -5,13 +5,14 @@ import 'open-design-ui/styles.css';
 import './styles/tokens.css';
 import './styles/global.css';
 import './components/billing/billing.css';
-import { App } from './App';
+import { HostedApp, installChargeConfirmation } from './dispike/HostedApp';
 import { getHost } from './host';
 import { initializeStore, useAppStore } from './store/useAppStore';
 import { localPreferences } from './store/preferences';
 import { installVitePreloadErrorHandler } from './utils/lazyWithRetry';
 import { installGlobalClientDiagnostics } from './diagnostics/clientDiagnostics';
 
+installChargeConfirmation();
 installVitePreloadErrorHandler();
 installGlobalClientDiagnostics();
 initializeStore(localPreferences());
@@ -29,6 +30,6 @@ window.addEventListener('opentv:service-recovered', () => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <HostedApp />
   </StrictMode>,
 );

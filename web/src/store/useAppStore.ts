@@ -1183,12 +1183,12 @@ function productLocale(locale: string): Locale {
   return matchLanguage(locale) ?? 'en-US';
 }
 
-// OpenTV has a single active router. Give each mount fresh actions so late API
+// Dispike Drama has a single active router. Give each mount fresh actions so late API
 // completions only update the store that issued them.
 let activeStore: ReturnType<typeof createAppStore> | undefined;
 
 function currentStore() {
-  if (!activeStore) throw new Error('OpenDesign TV is not mounted');
+  if (!activeStore) throw new Error('Dispike Drama is not mounted');
   return activeStore;
 }
 
@@ -1515,7 +1515,7 @@ function createAppStore(
       );
 
   const provided = host?.capabilities ?? standalone;
-  if (!provided) throw new Error('Mounted OpenDesign TV requires host capabilities');
+  if (!provided) throw new Error('Mounted Dispike Drama requires host capabilities');
   const initial = provided;
   let capabilities = initial;
   let unsubscribe: (() => void)[] = [];
@@ -4833,7 +4833,7 @@ function createAppStore(
       ? formatUserError(sanitizedMessage, get().locale, { context: 'toast' })
       : sanitizedMessage;
     if (shouldFormat && displayMessage !== message) {
-      console.warn('[OpenTV error]', message);
+      console.warn('[Dispike Drama error]', message);
     }
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const previous = get().toasts.find(t => !billing && !t.billing && t.kind === kind && t.message === displayMessage);

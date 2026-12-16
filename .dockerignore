@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+web/dist
+.verify
+.drama-data
+.local-run
+examples
+docs
+desktop
+integrations
+tests
+*.log
+.env*

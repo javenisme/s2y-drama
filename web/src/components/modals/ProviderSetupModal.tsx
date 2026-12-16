@@ -308,7 +308,7 @@ export function ProviderSetupModal({ pendingAction }: ProviderSetupModalProps) {
 
   const modalTitle = ready && !isSignedIn ? t.agentFeedback.providerReady : isSignedIn
     ? isZh
-      ? '已登录 OpenDesign'
+      ? '已登录 Dispike'
       : 'Signed in to OpenDesign'
     : pendingAction?.kind === 'home-launch'
       ? isZh
@@ -496,7 +496,7 @@ export function ProviderSetupModal({ pendingAction }: ProviderSetupModalProps) {
                           ? '等待浏览器完成登录…'
                           : 'Waiting for browser sign-in…'
                         : isZh
-                          ? '一键登录 OpenDesign'
+                          ? '一键登录 Dispike'
                           : 'Sign in with OpenDesign'}
                     </span>
                   </Button>

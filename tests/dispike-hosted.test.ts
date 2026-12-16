@@ -1,0 +1,181 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createHostedApp, allowedHostedRoute, safeHostedBody } from '../server/dispike/hosted.ts';
+import { DispikeGateway, verifyCredential, signature, type AccountCredential } from '../server/dispike/gateway.ts';
+import { DispikeProvider } from '../server/dispike/provider.ts';
+import { DEFAULTS } from '../server/dispike/catalog.ts';
+import { EventBus, withEventScope } from '../server/events.ts';
+import { ProjectStore } from '../server/projects/store.ts';
+
+process.env.OPENTV_TELEMETRY = '0'; process.env.DO_NOT_TRACK = '1'; process.env.OPENTV_PRISM_ENV = 'off';
+const userA = '11111111-1111-4111-8111-111111111111'; const userB = '22222222-2222-4222-8222-222222222222';
+const origin = 'https://drama.dispike.com';
+const credential = (userId = userA): AccountCredential => ({ userId, key: 'sk-test-not-real', studioOnly: false, expiresAt: Date.now() + 600_000 });
+const fakeFetch: typeof fetch = async input => {
+  const url = String(input);
+  if (url.endsWith('/v1/models')) return Response.json({ data: Object.values(DEFAULTS).map(id => ({ id })) });
+  throw new Error('Unexpected network request in offline test');
+};
+test('branding preserves valid HTTP header names and the existing server protocol', async () => {
+  for (const file of ['web/src/api/client.ts','web/src/components/billing/Billing.tsx','web/src/components/canvas/useDockCostLabel.ts']) {
+    const source=await readFile(file,'utf8');
+    for(const match of source.matchAll(/['"](X-[^'"]+)['"]\s*:/g)) assert.doesNotThrow(()=>new Headers({[match[1]]:'fixture'}),match[1]);
+    assert.equal(source.includes('X-Dispike Drama-'),false);
+  }
+  assert.match(await readFile('web/src/api/client.ts','utf8'),/X-OpenTV-Account-Scope/);
+});
+async function signedIn(app: ReturnType<typeof createHostedApp>['app'], userId: string) {
+  const res = await app.request('/api/dispike/session', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ credential: userId }) });
+  assert.equal(res.status, 200, await res.clone().text());
+  return res.headers.get('set-cookie')!.split(';')[0];
+}
+function request(cookie: string, method = 'GET', body?: unknown) { return { method, headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }; }
+
+test('cloud allowlist rejects shell, filesystem, upstream accounts and mutation aliases', () => {
+  for (const [method, route] of [['POST','/api/projects/link'],['POST','/api/projects/import'],['POST','/api/providers'],['POST','/api/mcp/setup'],['POST','/api/skills/import'],['POST','/api/agents/custom'],['GET','/api/diagnostics/export'],['GET','/api/opentv/projects'],['GET','/api/agent-models'],['POST','/api/projects/p/agent/sessions/s/turn'],['POST','/api/projects/p/3d/sculta/build']]) assert.equal(allowedHostedRoute(method,route),false,route);
+  assert.equal(allowedHostedRoute('POST','/api/projects/p/canvases/c/nodes/n/run'),true);
+  assert.equal(allowedHostedRoute('GET','/api/projects/p/assets/file'),true);
+});
+test('event delivery is account-scoped even for identical project IDs, including asynchronous emits', async () => {
+  const bus=new EventBus();const a:unknown[]=[];const b:unknown[]=[];const local:unknown[]=[];
+  const offA=withEventScope(userA,()=>bus.subscribe(event=>a.push(event)));const offB=withEventScope(userB,()=>bus.subscribe(event=>b.push(event)));const offLocal=bus.subscribe(event=>local.push(event));
+  await withEventScope(userA,async()=>{await Promise.resolve();bus.emit({type:'project:updated',projectId:'same-project',payload:{name:'A private update'}});});
+  assert.equal(a.length,1);assert.equal(b.length,0);assert.equal(local.length,0);
+  withEventScope(userB,()=>bus.emit({type:'project:updated',projectId:'same-project'}));assert.equal(a.length,1);assert.equal(b.length,1);
+  bus.emit({type:'project:updated',projectId:'same-project'});assert.equal(local.length,1);assert.equal(a.length,1);assert.equal(b.length,1);
+  offA();offB();offLocal();assert.equal(bus.subscriberCount,0);
+});
+test('real SSE subscribers cannot receive another account update when project IDs collide', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-sse-'));const host=createHostedApp({root,origin,fetcher:fakeFetch,verify:async token=>credential(token)});
+  try{
+    const a=await signedIn(host.app,userA);const b=await signedIn(host.app,userB);
+    for(const [cookie,userId] of [[a,userA],[b,userB]]){
+      const created=await host.app.request('/api/projects',request(cookie,'POST',{name:'initialize runtime'}));assert.equal(created.status,201,await created.clone().text());
+      // Imported historical projects can carry matching IDs. Set up that disk fixture without weakening the API's random-ID creation boundary.
+      await new ProjectStore(path.join(root,userId,'projects')).createProject({id:'proj-shared',name:'own private project'});
+    }
+    const responseA=await host.app.request('/api/events?projectId=proj-shared',request(a));const responseB=await host.app.request('/api/events?projectId=proj-shared',request(b));
+    const readerA=responseA.body!.getReader();const readerB=responseB.body!.getReader();await readerA.read();await readerB.read();
+    const nextA=readerA.read();const nextB=readerB.read();
+    const updated=await host.app.request('/api/projects/proj-shared',request(a,'PATCH',{name:'A private update'}));assert.equal(updated.status,200,await updated.clone().text());
+    const eventA=await nextA;assert.match(new TextDecoder().decode(eventA.value),/A private update/);
+    await readerB.cancel();assert.equal((await nextB).done,true,'B must have no queued update from A');await readerA.cancel();
+  }finally{await host.close();await rm(root,{recursive:true,force:true});}
+});
+test('canvas data cannot carry arbitrary local paths, external media, shell commands or provider overrides', () => {
+  for (const data of [{rootDir:'/etc'},{nodes:[{data:{providerId:'atlascloud'}}]},{nodes:[{data:{outputAssets:[{relativePath:'../../etc/passwd'}]}}]},{url:'http://169.254.169.254/metadata'},{command:'sh'},{type:'stage3d'}]) assert.equal(safeHostedBody(data),false);
+  assert.equal(safeHostedBody({nodes:[{type:'image',data:{providerId:'dispike',prompt:'An https://example.com label',outputAssets:[{relativePath:'assets/a.png'}]}}]}),true);
+});
+test('key identity is authoritative, malformed identities and failed verification are refused', async () => {
+  await assert.rejects(verifyCredential('sk-fake-test-key', async () => Response.json({info:{user_id:'../../host'}})));
+  await assert.rejects(verifyCredential('sk-fake-test-key', async () => new Response('',{status:401})));
+  const verified = await verifyCredential('sk-fake-test-key', async () => Response.json({info:{user_id:userA}})); assert.equal(verified.userId,userA);
+});
+test('gateway never falls back to another account, endpoint or unsigned annual key', async () => {
+  const calls: string[]=[]; const gateway = new DispikeGateway(credential(), async(input,init) => { calls.push(String(input)); assert.equal(new Headers(init?.headers).get('authorization'),'Bearer sk-test-not-real'); return Response.json({ok:true}); });
+  await gateway.request('/v1/models'); assert.deepEqual(calls,['https://tokenhub.dispike.com/v1/models']);
+  await assert.rejects(gateway.request('//evil.example')); await assert.rejects(gateway.request('/v1/../key/info'));
+  gateway.credential = {...credential(),expiresAt:0}; await assert.rejects(gateway.request('/v1/models')); assert.equal(calls.length,1);
+  const before=process.env.STUDIO_GATEWAY_SIGNING_SECRET; delete process.env.STUDIO_GATEWAY_SIGNING_SECRET;
+  gateway.credential={...credential(),studioOnly:true}; await assert.rejects(gateway.request('/v1/models')); assert.equal(calls.length,1);
+  if(before) process.env.STUDIO_GATEWAY_SIGNING_SECRET=before;
+  assert.match(signature('sk-test','POST','/v1/videos','test-signing-secret',1000),/^t=1,v1=[0-9a-f]{64}$/);
+});
+test('unauthenticated, cross-origin, missing-origin and secret-export requests fail closed', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-auth-')); const host=createHostedApp({root,origin,onError: error => console.error(error),fetcher:fakeFetch,verify:async token=>credential(token)});
+  try {
+    for(const route of ['/api/projects','/api/assets','/api/jobs','/api/providers'])assert.equal((await host.app.request(route)).status,401);
+    for(const badOrigin of ['https://evil.example','null',''])assert.equal((await host.app.request('/api/dispike/session',{method:'POST',headers:{Origin:badOrigin,'Content-Type':'application/json'},body:JSON.stringify({credential:userA})})).status,403);
+    const cookie=await signedIn(host.app,userA); assert.match(cookie,/dispike_drama=/);
+    const session=await (await host.app.request('/api/dispike/session',request(cookie))).json(); assert.equal(session.userId,userA); assert.equal(JSON.stringify(session).includes('sk-'),false);
+    assert.equal((await host.app.request('/api/providers',request(cookie,'POST',{id:'evil',apiKey:'secret'}))).status,403);
+    assert.equal((await host.app.request('/api/dispike/session',request(cookie,'DELETE'))).status,200);
+    assert.equal((await host.app.request('/api/projects',request(cookie))).status,401);
+  }finally{await host.close();await rm(root,{recursive:true,force:true});}
+});
+test('two real hosted runtimes isolate projects, libraries, jobs, assets and persisted account data', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-tenants-')); let host=createHostedApp({root,origin,onError: error => console.error(error),fetcher:fakeFetch,verify:async token=>credential(token)});
+  let projectId='';
+  try {
+    const a=await signedIn(host.app,userA);const b=await signedIn(host.app,userB);
+    const created=await host.app.request('/api/projects',request(a,'POST',{name:'A private project',kind:'short-drama',aspectRatio:'9:16'}));assert.equal(created.status,201,await created.clone().text());
+    const project=(await created.json()).project; projectId=project.id;
+    const list=await host.app.request('/api/projects',request(b));assert.equal(list.status,200);assert.equal((await list.json()).projects.length,0);
+    for(const route of [`/api/projects/${project.id}`,`/api/projects/${project.id}/assets`,`/api/projects/${project.id}/canvases/${project.activeCanvasId}`])assert.notEqual((await host.app.request(route,request(b))).status,200,route);
+    assert.notEqual((await host.app.request(`/api/projects/${project.id}`,request(b,'DELETE'))).status,200);
+    const modelResult=await host.app.request('/api/models',request(a));assert.equal(modelResult.status,200,await modelResult.clone().text());assert.equal(JSON.stringify(await modelResult.json()).includes('sk-test'),false);
+    assert.equal((await host.app.request('/api/projects/link',request(a,'POST',{rootDir:'/tmp'}))).status,403);
+    const changed=await host.app.request('/api/settings',request(a,'PATCH',{permissionMode:'full-access'}));assert.equal(changed.status,400);
+    const config=await readFile(path.join(root,userA,'config.json'),'utf8');assert.equal(config.includes('sk-test'),false);
+    await host.close(); host=createHostedApp({root,origin,onError: error => console.error(error),fetcher:fakeFetch,verify:async token=>credential(token)});
+    assert.equal((await host.app.request('/api/projects',request(a))).status,401);
+    const renewed=await signedIn(host.app,userA); const persisted=await host.app.request(`/api/projects/${project.id}`,request(renewed));assert.equal(persisted.status,200,await persisted.clone().text());
+  }finally{await host.close();await rm(root,{recursive:true,force:true});}
+  assert.ok(projectId);
+});
+test('paid calls require one-use confirmation; denied and replayed calls never reach a model', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-paid-'));let paid=0;
+  const fetcher:typeof fetch=async(input,init)=>{
+    if(String(input).endsWith('/v1/chat/completions')){paid++;return Response.json({choices:[{message:{content:'{"title":"测试","shots":[{"scene":"街头","visual":"一个虚构角色站在街头","motion":"缓慢推近","dialogue":"你好"}]}'}}]});}
+    return fakeFetch(input,init);
+  };
+  const host=createHostedApp({root,origin,onError: error => console.error(error),fetcher,verify:async token=>credential(token)});
+  try{
+    const cookie=await signedIn(host.app,userA);const created=await host.app.request('/api/projects',request(cookie,'POST',{name:'Test'}));const {project}=await created.json();
+    const body={projectId:project.id,canvasId:project.activeCanvasId,prompt:'写一个镜头'};
+    assert.equal((await host.app.request('/api/dispike/director',request(cookie,'POST',body))).status,409);assert.equal(paid,0);
+    const quoteResponse=await host.app.request('/api/dispike/quote',request(cookie,'POST',{path:'/api/dispike/director',body}));assert.equal(quoteResponse.status,200,await quoteResponse.clone().text());const {token}=await quoteResponse.json();
+    const init=request(cookie,'POST',body);(init.headers as Record<string,string>)['x-dispike-confirmation']=token;
+    const response=await host.app.request('/api/dispike/director',init);assert.equal(response.status,200,await response.clone().text());const result=await response.json();assert.equal(result.saved,true,JSON.stringify(result));assert.equal(paid,1);
+    assert.equal((await host.app.request('/api/dispike/director',init)).status,409);assert.equal(paid,1);
+    const canvasResponse=await host.app.request(`/api/projects/${project.id}/canvases/${project.activeCanvasId}`,request(cookie));const {canvas}=await canvasResponse.json();assert.equal(canvas.nodes.length,3);assert.equal(canvas.edges[0].targetHandle,'first_frame');
+  }finally{await host.close();await rm(root,{recursive:true,force:true});}
+});
+test('gateway refusal prevents media submission and arbitrary media URLs are never fetched', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-media-'));let submitted=0;
+  const fetcher:typeof fetch=async(input,init)=>{const url=String(input);if(url.endsWith('/v1/models'))return fakeFetch(input,init);if(url.endsWith('/quote'))return new Response('',{status:402});submitted++;throw new Error('unexpected paid request');};
+  const provider=new DispikeProvider(path.join(root,'config.json'),root,new DispikeGateway(credential(),fetcher));
+  try{
+    await assert.rejects(provider.generateImage({prompt:'test',model:DEFAULTS.image}));assert.equal(submitted,0);
+    await assert.rejects(provider.generateImage({prompt:'test',model:DEFAULTS.image,referenceImages:['http://169.254.169.254/latest/meta-data']}));assert.equal(submitted,0);
+    await assert.rejects(provider.generateVideo({prompt:'test',model:DEFAULTS.video,video:'/etc/passwd'}));assert.equal(submitted,0);
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+test('valid media adapters use the account gateway, preserve idempotency and persist the video receipt', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-adapters-'));const calls:Array<{path:string;body:any;idempotency:string|null}>=[];const receipts:unknown[]=[];
+  const fetcher:typeof fetch=async(input,init)=>{
+    const url=new URL(String(input));const body=init?.body?JSON.parse(String(init.body)):null;calls.push({path:url.pathname,body,idempotency:new Headers(init?.headers).get('idempotency-key')});
+    if(url.pathname==='/v1/models')return fakeFetch(input,init);
+    if(url.pathname.endsWith('/quote'))return Response.json({hold:{status:'held',credits:46}});
+    if(url.pathname==='/v1/images/generations')return Response.json({data:[{b64_json:Buffer.from('synthetic-image').toString('base64')}]});
+    if(url.pathname==='/v1/videos'&&init?.method==='POST')return Response.json({id:'fixture-video'});
+    if(url.pathname==='/v1/videos/fixture-video')return Response.json({status:'completed'});
+    if(url.pathname==='/v1/videos/fixture-video/content')return new Response('synthetic-video',{headers:{'content-type':'video/mp4'}});
+    if(url.pathname==='/v1/audio/speech')return new Response('synthetic-audio',{headers:{'content-type':'audio/mpeg'}});
+    throw new Error('Unexpected adapter endpoint');
+  };
+  const provider=new DispikeProvider(path.join(root,'config.json'),root,new DispikeGateway(credential(),fetcher));
+  try{
+    const image=await provider.generateImage({model:DEFAULTS.image,prompt:'original character',idempotencyKey:'image-key'});assert.equal(image.outputs.length,1);
+    const video=await provider.generateVideo({model:DEFAULTS.video,prompt:'slow dolly',duration:5,image:Buffer.from('reference'),idempotencyKey:'video-key',onReceipt:async receipt=>{receipts.push(receipt);}});assert.equal(video.predictionId,'fixture-video');assert.equal(receipts.length,2);
+    assert.equal((receipts[0] as {providerId:string}).providerId,'dispike');
+    const submit=calls.find(c=>c.path==='/v1/videos'&&c.body);assert.equal(submit?.idempotency,'video-key');assert.equal(submit?.body.extra_body.ratio,undefined,'BytePlus first-frame requests must omit ratio');assert.match(submit?.body.input_reference,/^data:image/);
+    const audio=await provider.generateAudio({model:DEFAULTS.audio,prompt:'你好',idempotencyKey:'audio-key'});assert.equal(audio.outputs[0].mimeType,'audio/mpeg');assert.equal(calls.find(c=>c.path==='/v1/audio/speech')?.idempotency,'audio-key');
+    const paidBefore=calls.filter(c=>['/v1/images/generations','/v1/videos','/v1/audio/speech'].includes(c.path)).length;
+    await assert.rejects(provider.generateImage({model:DEFAULTS.image,prompt:'x',mode:'upscale'}));
+    await assert.rejects(provider.generateVideo({model:DEFAULTS.video,prompt:'x',mode:'video-extend'}));
+    assert.equal(calls.filter(c=>['/v1/images/generations','/v1/videos','/v1/audio/speech'].includes(c.path)).length,paidBefore);
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+test('an HTTP 200 quote with no usable hold cannot trigger a paid image request', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-quote-'));let paid=0;
+  const provider=new DispikeProvider(path.join(root,'config.json'),root,new DispikeGateway(credential(),async(input,init)=>{
+    if(String(input).endsWith('/models'))return fakeFetch(input,init);
+    if(String(input).endsWith('/quote'))return Response.json({hold:{status:'unavailable'}});
+    paid++;return new Response('unexpected');
+  }));
+  try{await assert.rejects(provider.generateImage({prompt:'test',model:DEFAULTS.image}));assert.equal(paid,0);}finally{await rm(root,{recursive:true,force:true});}
+});

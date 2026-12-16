@@ -164,7 +164,7 @@ export default function PricingPage() {
     </form>
     <div className="tv-sales" data-large={valid && amount >= largeAmountThresholdUsd}>
       {t.sales}
-      <a target="_blank" rel="noopener noreferrer" href={`mailto:${cmsConfig.salesContactEmail}?subject=OpenTV%20team%20purchase`}>{t.contact} ↗</a>
+      <a target="_blank" rel="noopener noreferrer" href={`mailto:${cmsConfig.salesContactEmail}?subject=Dispike Drama%20team%20purchase`}>{t.contact} ↗</a>
     </div>
     <h2>{t.rates}</h2>
     <div className="tv-categories" role="group" aria-label={t.categories}>

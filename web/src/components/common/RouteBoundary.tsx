@@ -154,7 +154,7 @@ export class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, Route
   componentDidCatch(error: Error, info: ErrorInfo): void {
     resetFailedLazyModuleForError(error);
     recordClientDiagnosticError({ kind: 'route_boundary', error });
-    console.error('[OpenTV RouteErrorBoundary]', error, info.componentStack);
+    console.error('[Dispike Drama RouteErrorBoundary]', error, info.componentStack);
   }
 
   componentDidUpdate(prevProps: RouteErrorBoundaryProps, prevState: RouteErrorBoundaryState): void {

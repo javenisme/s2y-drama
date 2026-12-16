@@ -836,7 +836,12 @@ describe('OpenDesign TV History Router & SPA Fallback Tests', () => {
         await page.locator('.otv-canvas-switcher-item:not([aria-current])').click();
       };
       await page.goto(url + path);
-      await page.waitForSelector(input);
+      try { await page.waitForSelector(input); }
+      catch (error) {
+        await page.screenshot({path: process.env.DRAMA_DEBUG_SCREENSHOT ?? '/tmp/dispike-drama-text-failure.png'});
+        console.error('Text-node diagnostic:', await page.evaluate(() => ({url: location.href, text: document.body.innerText.slice(0, 2500), types: [...document.querySelectorAll('.react-flow__node')].map(e => ({class: e.className, text:e.textContent?.slice(0, 200)}))})));
+        throw error;
+      }
       await page.click(input);
       await page.$eval(input, e => (e as HTMLTextAreaElement).select());
       await page.keyboard.type('QA CHANGED');
@@ -1592,7 +1597,7 @@ describe('OpenDesign TV History Router & SPA Fallback Tests', () => {
       await page.goto(`${url}/pricing?lang=ja`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('.tv-estimates b', { visible: true });
       assert.equal(await page.evaluate(() => location.pathname), '/pricing');
-      assert.equal(await page.title(), '料金 · OpenDesign TV');
+      assert.equal(await page.title(), '料金 · Dispike Drama');
       assert.ok(requestedAssets.some(p => p.includes('PricingPage')));
       assert.equal(await page.$$eval('.tv-packs article', cards => cards.length), 5);
       assert.equal(await page.$$eval('.tv-estimates b', nodes => nodes.length), 40);

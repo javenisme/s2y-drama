@@ -3,7 +3,7 @@ declare const __OPENTV_MOUNTED__: boolean;
 let latchedHostChrome: boolean | null = null;
 
 /**
- * Detects whether OpenTV was booted inside an external host split pane (e.g. DSH `?hostChrome=1`
+ * Detects whether Dispike Drama was booted inside an external host split pane (e.g. DSH `?hostChrome=1`
  * or inside a host iframe where the host already provides its own chat sidebar).
  * Latches in memory so client-side React Router transitions preserve host-chrome layout.
  */

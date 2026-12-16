@@ -1,0 +1,28 @@
+name: Dispike Drama
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  hosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENTV_TELEMETRY: '0'
+      DO_NOT_TRACK: '1'
+      OPENTV_PRISM_ENV: 'off'
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run test:hosted
+      - run: npm run build
+      - run: node --experimental-strip-types --test tests/dispike-hosted-browser.test.ts
+      - run: npm audit --omit=dev

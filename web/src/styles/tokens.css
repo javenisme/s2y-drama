@@ -1,4 +1,4 @@
-/* OpenTV semantic token bridge to open-design-ui's canonical --od-* tokens.
+/* Dispike Drama semantic token bridge to open-design-ui's canonical --od-* tokens.
  * Never override open-design-ui tokens locally; dark/light values switch
  * automatically via <html data-od-ui data-theme="dark"|"light">.
  */

@@ -416,7 +416,7 @@ function resolveLivePhaseMeta(
       }
       return { icon: 'spin', text: isZh ? `正在连接 ${rawLabel}…` : `Connecting to ${rawLabel}…` };
     }
-    const target = engineLabel || 'OpenDesign TV Agent';
+    const target = engineLabel || 'Dispike Drama Agent';
     return { icon: 'spin', text: isZh ? `正在连接 ${target}…` : `Connecting to ${target}…` };
   }
   if (phase === 'waiting_approval' || hasPendingApproval) {

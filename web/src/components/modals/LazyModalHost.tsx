@@ -2,6 +2,8 @@ import { useNavigate } from 'react-router';
 import { useAppStore } from '../../store/useAppStore';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { LazyBoundary } from '../common/RouteBoundary';
+import { HOSTED } from '../../dispike/environment';
+import { DispikeCloudDialog } from '../../dispike/HostedApp';
 
 const SettingsModal = lazyWithRetry(
   () => import('../settings/SettingsModal').then((m) => ({ default: m.SettingsModal })),
@@ -59,6 +61,7 @@ export function LazyModalHost() {
   const modal = useAppStore((s) => s.modal);
   const closeModal = useAppStore((s) => s.closeModal);
   if (!modal) return null;
+  if (HOSTED && ['settings','pricing','help','link-folder','sculta-3d','provider-setup','director-3d'].includes(modal.kind)) return <DispikeCloudDialog kind={modal.kind} />;
 
   const resetKey = 'nodeId' in modal ? `${modal.kind}:${modal.nodeId}` : modal.kind;
 

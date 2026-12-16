@@ -2935,10 +2935,10 @@ export class WorkflowExecutor {
               }
             },
             onReceipt: async event => {
-              const { modelId, estimatedCostUsd, ...task } = event;
+              const { modelId, estimatedCostUsd, providerId, ...task } = event;
               const { taskId, workspaceId, status, actualCostUsd } = task;
               const take = {
-                id: `take-${orderId}`, createdAt: startedAt, modelId, providerId: 'opendesign-account',
+                id: `take-${orderId}`, createdAt: startedAt, modelId, providerId: providerId ?? 'opendesign-account',
                 prompt: combinedPrompt, aspectRatio, durationSec: resolvedTakeDurationSec, resolution: resolvedTakeResolution,
                 mode: validationContext.mode, costUsd: actualCostUsd ?? estimatedCostUsd,
               };

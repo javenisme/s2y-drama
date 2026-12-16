@@ -164,8 +164,8 @@ export function formatLocalH3Summary(
       const engine = report.activeEngine ?? runningService?.engine ?? report.recommendedEngine;
       const endpoint = report.activeEndpoint ?? runningService?.endpoint;
       return isZh
-        ? `检测到正在运行的本地 ${engine} 服务${endpoint ? `（${endpoint}）` : ''}，可直接接入 OpenDesign TV。`
-        : `Detected running local ${engine} service${endpoint ? ` at ${endpoint}` : ''}. Ready to connect to OpenDesign TV.`;
+        ? `检测到正在运行的本地 ${engine} 服务${endpoint ? `（${endpoint}）` : ''}，可直接接入 Dispike Drama。`
+        : `Detected running local ${engine} service${endpoint ? ` at ${endpoint}` : ''}. Ready to connect to Dispike Drama.`;
     }
     case 'hardware_below_threshold': {
       const hwDesc =
@@ -177,8 +177,8 @@ export function formatLocalH3Summary(
               ? `${hw.cpuModel || hw.arch}（${hw.totalRamGb} GB 内存，无 CUDA 显卡）`
               : `${hw.cpuModel || hw.arch} (${hw.totalRamGb} GB RAM, no CUDA GPU)`;
       return isZh
-        ? `${hwDesc}暂未达到本地推荐运行门槛（需 NVIDIA >= 8 GB 显存 Compute 8.0+ 或 Apple Silicon >= 24 GB 统一内存），建议直接使用 OpenDesign TV 云端 MiniMax H3（minimax/h3-developer，$0.015/s）。`
-        : `${hwDesc} is below the recommended local threshold (NVIDIA >= 8GB VRAM Compute 8.0+ or Apple Silicon >= 24GB unified RAM). Use OpenDesign TV cloud MiniMax H3 (minimax/h3-developer at $0.015/s) instead.`;
+        ? `${hwDesc}暂未达到本地推荐运行门槛（需 NVIDIA >= 8 GB 显存 Compute 8.0+ 或 Apple Silicon >= 24 GB 统一内存），建议直接使用 Dispike Drama 云端 MiniMax H3（minimax/h3-developer，$0.015/s）。`
+        : `${hwDesc} is below the recommended local threshold (NVIDIA >= 8GB VRAM Compute 8.0+ or Apple Silicon >= 24GB unified RAM). Use Dispike Drama cloud MiniMax H3 (minimax/h3-developer at $0.015/s) instead.`;
     }
   }
 }

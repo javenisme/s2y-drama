@@ -88,3 +88,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+Dispike Drama fork modifications (2026-12-16)
+================================================================================
+Based on upstream commit 806b1def0537406d71cda0b0f4008f4851040956.
+Dispike branding, hosted account isolation, TokenHub adapters and Railway deployment
+are modifications by the Dispike maintainers. The hosted distribution excludes
+@powerformer/vela-cli and @powerformer/prism-client, both separately UNLICENSED.
+The upstream attribution above is retained; desktop-only bundled media descriptions
+do not describe this Docker distribution, which uses Debian's FFmpeg packages.

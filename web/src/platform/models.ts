@@ -8,7 +8,7 @@ type ModelRef = Pick<ModelDescriptor, 'id' | 'providerId'>;
 type Defaults = UserSettingsConfig['defaultModels'];
 
 // The local id may itself contain a prefix (opendesign:, fal:, …). Keep it
-// intact for the OpenTV API. Only the catalog and picker use the composite id.
+// intact for the Dispike Drama API. Only the catalog and picker use the composite id.
 export function modelKey(model: ModelRef): string {
   return `${model.providerId}:${model.id}`;
 }

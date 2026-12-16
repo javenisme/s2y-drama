@@ -306,7 +306,7 @@ export const AgentPanel: React.FC<{ dock: 'sidebar' | 'floating' }> = ({ dock })
     if (currentAgentId === 'opentv-native') {
       return {
         id: 'opentv-native',
-        label: isZh ? 'OpenDesign TV 智能导演' : 'OpenDesign TV Native',
+        label: isZh ? 'Dispike Drama 智能导演' : 'Dispike Drama Native',
         bin: 'builtin',
         installed: true,
         builtin: true,
@@ -325,7 +325,7 @@ export const AgentPanel: React.FC<{ dock: 'sidebar' | 'floating' }> = ({ dock })
     if (currentAgentId !== 'opentv-native') {
       alts.push({
         id: 'opentv-native',
-        label: isZh ? 'OpenDesign TV 智能导演' : 'OpenDesign TV Native',
+        label: isZh ? 'Dispike Drama 智能导演' : 'Dispike Drama Native',
       });
     }
     for (const ag of discoveredAgents) {
@@ -771,8 +771,8 @@ export const AgentPanel: React.FC<{ dock: 'sidebar' | 'floating' }> = ({ dock })
       const nextAgentLabel =
         next.agentId === 'opentv-native'
           ? ctx.isZh
-            ? 'OpenDesign TV 智能导演'
-            : 'OpenDesign TV Native'
+            ? 'Dispike Drama 智能导演'
+            : 'Dispike Drama Native'
           : ctx.discoveredAgents.find((a) => a.id === next.agentId)?.label || next.agentId;
 
       if (ctx.activeProjectId && ctx.activeCanvasId) {
@@ -999,8 +999,8 @@ export const AgentPanel: React.FC<{ dock: 'sidebar' | 'floating' }> = ({ dock })
               : 'Loading models…'
             : signIn
               ? ctx.isZh
-                ? '请先登录 OpenDesign 账号。'
-                : 'Sign in to OpenDesign first.'
+                ? '请先登录 Dispike 账号。'
+                : 'Sign in to Dispike first.'
               : ctx.needsSelection
                 ? ctx.isZh
                   ? '请先选择可用模型。'
@@ -1345,7 +1345,7 @@ export const AgentPanel: React.FC<{ dock: 'sidebar' | 'floating' }> = ({ dock })
     <aside
       className={panelClass}
       inert={agentDock === 'closed'}
-      aria-label="OpenDesign TV Agent"
+      aria-label="Dispike Drama Agent"
       data-testid="agent-panel"
       data-dragging={draggingFiles || undefined}
       onDragEnter={(e) => {

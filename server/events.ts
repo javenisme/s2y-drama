@@ -1,12 +1,17 @@
 import type { AppEvent, AppEventType } from '../shared/types.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+const eventScope = new AsyncLocalStorage<string>();
+/** Hosted accounts must not share event delivery, even when their project IDs collide. */
+export function withEventScope<T>(accountId: string, work: () => T): T { return eventScope.run(accountId, work); }
 
 export type EventListener = (event: AppEvent) => void;
 
 export class EventBus {
-  private listeners: Set<EventListener> = new Set();
+  private listeners = new Map<EventListener, string | undefined>();
 
   subscribe(listener: EventListener): () => void {
-    this.listeners.add(listener);
+    this.listeners.set(listener, eventScope.getStore());
     return () => {
       this.listeners.delete(listener);
     };
@@ -19,7 +24,8 @@ export class EventBus {
       ...event,
       timestamp: event.timestamp ?? new Date().toISOString(),
     };
-    for (const listener of this.listeners) {
+    for (const [listener, scope] of this.listeners) {
+      if (scope !== eventScope.getStore()) continue;
       try {
         listener(fullEvent);
       } catch {
