@@ -57,7 +57,7 @@ function SidebarUsage({ balance }: { balance?: number }) {
   const hostBalance = useAppStore(s => s.billing.available ? s.billing.balance : null);
   const t = useI18n();
   const locale = useAppStore(s => s.locale);
-  const amount = !standalone ? hostBalance : balance == null ? null : (HOSTED ? 'Credits ' : '$') + balance.toLocaleString(locale, {
+  const amount = !standalone ? hostBalance : balance == null ? null : HOSTED ? balance.toFixed(2) : '$' + balance.toLocaleString(locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 4,
   });
@@ -71,7 +71,7 @@ function SidebarUsage({ balance }: { balance?: number }) {
       title={description}
       data-long-amount={(amount && amount.length > 6) || undefined}
     >
-      {value ? <><span>{t.app.sidebarBalance} </span>{value}</> : t.app.usageDetails}
+      {value ? HOSTED && amount !== null ? `Balance： ${amount}` : <><span>{t.app.sidebarBalance} </span>{value}</> : t.app.usageDetails}
     </span>
   );
 }
