@@ -1,3 +1,4 @@
+import { accountFirstName } from './accountName';
 import { useCallback, useEffect, useState } from 'react';
 import { App } from '../App';
 import { Button } from 'open-design-ui/button';
@@ -43,7 +44,7 @@ export function HostedApp() {
       const verified = await session.json();
       const balance = await directFetch(`${ACCOUNT}/api/wallet/credits`, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.json() : null).catch(() => null);
       const profile = await directFetch(`${ACCOUNT}/api/auth/me`, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.json() : null).catch(() => null);
-      setAccount(current => { if (current && current.userId !== verified.userId) { location.reload(); return null; } return { userId: verified.userId, email: profile?.user?.email, credits: typeof balance?.credits === 'number' ? balance.credits : null }; });
+      setAccount(current => { if (current && current.userId !== verified.userId) { location.reload(); return null; } return { userId: verified.userId, email: profile?.user?.email, firstName: accountFirstName(profile?.user), credits: typeof balance?.credits === 'number' ? balance.credits : null }; });
       setError('');
     } catch (e) { setAccount(null); setError(e instanceof Error ? e.message : '账户连接失败'); }
     finally { setBusy(false); }

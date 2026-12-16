@@ -1,3 +1,4 @@
+import { useDispikeAccount } from '../../dispike/account';
 import { HOSTED } from '../../dispike/environment';
 import { PortalContainer } from '../../productRoot';
 import { use, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -98,6 +99,8 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
   const plan = useAppStore(planLabel);
   const standalone = useAppStore(s => s.standalone);
 
+  const { account: dispikeAccount } = useDispikeAccount();
+  const hostedName = HOSTED ? dispikeAccount?.firstName : undefined;
   const wallet = useDisplayedWallet();
   const showWallet = pricing && canOpenPricingPage(standalone, hostChrome);
   const pricingLabel = showWallet ? pricingLabels[locale] : t.app.memberCenter;
@@ -139,10 +142,10 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
   const scope = formatWorkspaceScope(accountStatus, isZh);
   const accountPlan = accountStatus?.signedIn ? sidebarPlanLabel(plan, isZh) : null;
   const avatarInitial = accountStatus?.signedIn
-    ? (accountStatus.displayName || accountStatus.email || 'O').slice(0, 1).toUpperCase()
+    ? (hostedName || accountStatus.displayName || accountStatus.email || 'O').slice(0, 1).toUpperCase()
     : 'L';
   const userLabel = accountStatus?.signedIn
-    ? accountStatus.displayName || accountStatus.email || 'Dispike'
+    ? hostedName || accountStatus.displayName || accountStatus.email || 'Dispike'
     : standalone
       ? hasLocalByokKey
         ? t.app.byokMode

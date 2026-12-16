@@ -102,7 +102,7 @@ function useDispikeWallet() {
   const { account, refresh } = useDispikeAccount();
   const locale = useAppStore(s => s.locale);
   const t = pricingText(locale);
-  const wallet: Wallet | undefined = account && account.credits !== null ? { workspaceId: account.userId, workspaceName: 'Dispike', balanceCents: account.credits * 100, canRecharge: true, firstTopUp: false } : undefined;
+  const wallet: Wallet | undefined = account && account.credits !== null ? { workspaceId: account.userId, workspaceName: account.firstName || 'Dispike', balanceCents: account.credits * 100, canRecharge: true, firstTopUp: false } : undefined;
   return { wallet, busy: false, signedIn: !!account, stale: !!account && !wallet, locale, t,
     refresh: () => { void refresh(); }, checkout: async (_amount: number) => { window.open('https://dispike.com/dashboard/billing', '_blank', 'noopener,noreferrer'); } };
 }
