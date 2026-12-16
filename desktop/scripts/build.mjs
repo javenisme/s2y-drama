@@ -33,6 +33,7 @@ const common = { platform: 'node', target: 'node22', bundle: true };
 for (const [name, format, ext] of [['main', 'esm', 'mjs'], ['preload', 'cjs', 'cjs']]) {
   await build({
     ...common,
+    ...(name === 'main' ? { banner: { js: "import { createRequire as createMainRequire } from 'node:module'; const require = createMainRequire(import.meta.url);" } } : {}),
     ...(name === 'main' ? environment : {}),
     define: { ...environment.define, __OPENTV_UPDATE_CHANNEL__: JSON.stringify(updateChannel(process.env)), __OPENTV_TEST_BUILD__: JSON.stringify(candidate) },
     entryPoints: [`src/${name}.ts`],
