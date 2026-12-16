@@ -11,3 +11,7 @@
 - Proprietary Prism/Vela runtime packages removed. Full historical standalone mode remains a compatibility target, not a publicly exposed cloud interface.
 
 Detailed local logs and screenshots are retained in the task workspace; no credentials are included.
+
+## Container packaging correction
+
+The first Railway image built successfully but failed on startup because the static imports of scripts/local-h3/weights.mjs and fl2va.json were missing. Dockerfile now includes both files. A fresh runtime-only directory with production dependencies (npm ci --omit=dev --ignore-scripts) successfully imports the hosted server on Node 22 and returns health HTTP 200. No model request was made.
