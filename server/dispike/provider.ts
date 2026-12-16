@@ -21,6 +21,11 @@ export async function boundedBytes(response: Response, limit = 50 * 1024 * 1024)
   return Buffer.concat(chunks);
 }
 
+/** Only provider-owned HTTPS object storage may supply a generated-image output. Client URLs are never accepted. */
+export function allowedImageOutputUrl(raw: string): boolean {
+  try { const u = new URL(raw); return u.protocol === 'https:' && !u.username && !u.password && !u.hash && (!u.port || u.port === '443') && ['volces.com', 'bytepluses.com', 'byteimg.com'].some(domain => u.hostname.endsWith('.' + domain)); } catch { return false; }
+}
+
 /** One instance per account. Credentials stay in memory and all spend is settled by TokenHub. */
 export class DispikeProvider extends ProviderService {
   readonly gateway: DispikeGateway;
@@ -55,6 +60,15 @@ export class DispikeProvider extends ProviderService {
   override async estimateMediaCostUsd() { return undefined; }
   override async validateSpeechVoice(_model: ModelDescriptor, voice?: string) { if (voice && voice !== 'default') throw new DispikeError('当前模型使用描述音色，请在提示词中描述声音。', 400); }
   private cost(response: Response): number { const raw = response.headers.get('x-litellm-response-cost'); const n = raw === null ? NaN : Number(raw); return Number.isFinite(n) && n >= 0 ? n : 0; }
+  private async settledVideoCost(taskId: string, signal?: AbortSignal): Promise<number | undefined> {
+    try {
+      const result = await (await this.gateway.json('/v1/videos/charges', { video_ids: [taskId] }, signal)).json();
+      const charge = result.data?.find((item: { id?: string }) => item.id === taskId);
+      // The authoritative wallet ledger uses 1000 internal units per USD (customer Credits = internal / 100).
+      if (['charged', 'refunded', 'not_charged'].includes(charge?.status) && Number.isSafeInteger(charge.credits) && charge.credits >= 0) return charge.credits / 1000;
+    } catch { /* Keep the generated asset even if billing reconciliation is temporarily unavailable. */ }
+    return undefined;
+  }
   private async checkQuote(endpoint: string, body: unknown, signal?: AbortSignal) {
     const quote = await (await this.gateway.json(endpoint, body, signal)).json();
     if (!['held', 'free'].includes(quote.hold?.status) || !Number.isSafeInteger(quote.hold?.credits) || quote.hold.credits < 0) throw new DispikeError('当前报价不可得，未提交生成。', 503);
@@ -98,16 +112,24 @@ export class DispikeProvider extends ProviderService {
     const { model } = await this.resolveModel(req.model, 'image', req.requiredProviderId ?? req.providerId, req.signal);
     const refs = [...(req.referenceImages ?? []), ...(req.consistencyImagePaths ?? [])];
     if (refs.length > 8) throw new DispikeError('最多支持 8 张参考图。', 400);
-    return { model: model.id, prompt: req.prompt, n: 1, size: req.aspectRatio === '9:16' ? '1440x2560' : req.aspectRatio === '16:9' ? '2560x1440' : '2048x2048', response_format: 'b64_json', ...(refs.length ? { image: await Promise.all(refs.map(ref => this.asset(ref))) } : {}) };
+    return { model: model.id, prompt: req.prompt, n: 1, size: req.aspectRatio === '9:16' ? '1440x2560' : req.aspectRatio === '16:9' ? '2560x1440' : '2048x2048', ...(refs.length ? { image: await Promise.all(refs.map(ref => this.asset(ref))) } : {}) };
   }
   override async generateImage(req: ImageGenerationRequest) {
     const body = await this.imageBody(req);
     await this.checkQuote('/v1/images/quote', body, req.signal); // Fail closed when authoritative pricing is unavailable.
     await req.beforeDispatch?.();
     const response = await this.gateway.request('/v1/images/generations', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(req.idempotencyKey ? { 'Idempotency-Key': req.idempotencyKey } : {}) }, body: JSON.stringify(body), signal: req.signal });
-    const cost = this.cost(response); const result = await response.json(); const encoded = result.data?.[0]?.b64_json;
-    if (typeof encoded !== 'string' || !encoded.length || encoded.length > 70 * 1024 * 1024) throw new DispikeError('图片未返回内嵌数据，请检查账单后再重试。');
-    const out = await this.output(new Response(Buffer.from(encoded, 'base64')), body.model, 'image/png', req.saveToPath);
+    const cost = this.cost(response); const result = await response.json(); const item = result.data?.[0];
+    let bytes: Buffer;
+    if (typeof item?.b64_json === 'string' && item.b64_json.length > 0 && item.b64_json.length <= 70 * 1024 * 1024) bytes = Buffer.from(item.b64_json, 'base64');
+    else if (typeof item?.url === 'string' && allowedImageOutputUrl(item.url)) {
+      // Never forward the user's API key to object storage, and never follow redirects to other hosts.
+      const downloaded = await this.gateway.fetcher(item.url, { redirect: 'error', signal: req.signal ?? AbortSignal.timeout(120_000) });
+      if (!downloaded.ok || !/^image\/(?:png|jpeg|webp)(?:;|$)/i.test(downloaded.headers.get('content-type') ?? '')) { await downloaded.body?.cancel(); throw new DispikeError('图片已生成但下载未完成，请先检查账单和结果，不要重复生成。'); }
+      bytes = await boundedBytes(downloaded);
+    } else throw new DispikeError('图片返回格式不可用，请检查账单和结果后再重试。');
+    const mime = bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg' : bytes.subarray(0, 4).toString() === 'RIFF' ? 'image/webp' : 'image/png';
+    const out = await this.output(new Response(new Uint8Array(bytes)), body.model, mime, req.saveToPath);
     return { ...out, estimatedCostUsd: cost };
   }
   async videoBody(req: VideoGenerationRequest) {
@@ -135,8 +157,9 @@ export class DispikeProvider extends ProviderService {
       if (state.status === 'failed') throw new DispikeError('视频生成失败，请查看 Dispike 任务与账单。');
       if (state.status === 'completed') {
         const output = await this.output(await this.gateway.request(`/v1/videos/${encodeURIComponent(job.id)}/content`, { signal: req.signal }), body.model, 'video/mp4', req.saveToPath);
-        await req.onReceipt?.({ taskId: job.id, accountHash, modelId: body.model, providerId: 'dispike', estimatedCostUsd: output.estimatedCostUsd, status: 'succeeded' });
-        return { ...output, predictionId: job.id };
+        const actualCostUsd = await this.settledVideoCost(job.id, req.signal);
+        await req.onReceipt?.({ taskId: job.id, accountHash, modelId: body.model, providerId: 'dispike', estimatedCostUsd: actualCostUsd ?? output.estimatedCostUsd, ...(actualCostUsd !== undefined ? { actualCostUsd } : {}), status: 'succeeded' });
+        return { ...output, estimatedCostUsd: actualCostUsd ?? output.estimatedCostUsd, predictionId: job.id };
       }
       req.onProgressUpdate?.(Math.min(95, Number(state.progress) || 5), 'Dispike 正在生成视频');
       await delay(4000, undefined, { signal: req.signal });

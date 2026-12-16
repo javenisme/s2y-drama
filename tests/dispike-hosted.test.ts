@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHostedApp, allowedHostedRoute, safeHostedBody } from '../server/dispike/hosted.ts';
 import { DispikeGateway, verifyCredential, signature, type AccountCredential } from '../server/dispike/gateway.ts';
-import { DispikeProvider } from '../server/dispike/provider.ts';
+import { allowedImageOutputUrl, DispikeProvider } from '../server/dispike/provider.ts';
 import { DEFAULTS } from '../server/dispike/catalog.ts';
 import { EventBus, withEventScope } from '../server/events.ts';
 import { ProjectStore } from '../server/projects/store.ts';
@@ -152,6 +152,7 @@ test('valid media adapters use the account gateway, preserve idempotency and per
     if(url.pathname.endsWith('/quote'))return Response.json({hold:{status:'held',credits:46}});
     if(url.pathname==='/v1/images/generations')return Response.json({data:[{b64_json:Buffer.from('synthetic-image').toString('base64')}]});
     if(url.pathname==='/v1/videos'&&init?.method==='POST')return Response.json({id:'fixture-video'});
+    if(url.pathname==='/v1/videos/charges')return Response.json({data:[{id:'fixture-video',status:'charged',credits:1515}]});
     if(url.pathname==='/v1/videos/fixture-video')return Response.json({status:'completed'});
     if(url.pathname==='/v1/videos/fixture-video/content')return new Response('synthetic-video',{headers:{'content-type':'video/mp4'}});
     if(url.pathname==='/v1/audio/speech')return new Response('synthetic-audio',{headers:{'content-type':'audio/mpeg'}});
@@ -160,7 +161,7 @@ test('valid media adapters use the account gateway, preserve idempotency and per
   const provider=new DispikeProvider(path.join(root,'config.json'),root,new DispikeGateway(credential(),fetcher));
   try{
     const image=await provider.generateImage({model:DEFAULTS.image,prompt:'original character',idempotencyKey:'image-key'});assert.equal(image.outputs.length,1);
-    const video=await provider.generateVideo({model:DEFAULTS.video,prompt:'slow dolly',duration:5,image:Buffer.from('reference'),idempotencyKey:'video-key',onReceipt:async receipt=>{receipts.push(receipt);}});assert.equal(video.predictionId,'fixture-video');assert.equal(receipts.length,2);
+    const video=await provider.generateVideo({model:DEFAULTS.video,prompt:'slow dolly',duration:5,image:Buffer.from('reference'),idempotencyKey:'video-key',onReceipt:async receipt=>{receipts.push(receipt);}});assert.equal(video.predictionId,'fixture-video');assert.equal(receipts.length,2);assert.equal(video.estimatedCostUsd,1.515);assert.equal((receipts[1] as {actualCostUsd:number}).actualCostUsd,1.515);
     assert.equal((receipts[0] as {providerId:string}).providerId,'dispike');
     const submit=calls.find(c=>c.path==='/v1/videos'&&c.body);assert.equal(submit?.idempotency,'video-key');assert.equal(submit?.body.extra_body.ratio,undefined,'BytePlus first-frame requests must omit ratio');assert.match(submit?.body.input_reference,/^data:image/);
     const audio=await provider.generateAudio({model:DEFAULTS.audio,prompt:'你好',idempotencyKey:'audio-key'});assert.equal(audio.outputs[0].mimeType,'audio/mpeg');assert.equal(calls.find(c=>c.path==='/v1/audio/speech')?.idempotency,'audio-key');
@@ -195,4 +196,20 @@ test('restored templates preserve native CRUD and instantiation with private acc
     const file=await readFile(path.join(root,userA,'templates.json'),'utf8');assert.match(file,/A private template/);assert.doesNotMatch(file,/sk-test/);
     assert.equal((await host.app.request('/api/templates/tpl-private-a',request(a,'DELETE'))).status,200);
   } finally {await host.close();await rm(root,{recursive:true,force:true});}
+});
+
+
+test('Seedream omits unsupported response_format and securely accepts provider image URLs', async () => {
+  for (const url of ['http://a.volces.com/a','https://127.0.0.1/a','https://a.volces.com.evil.test/a','https://user:secret@a.volces.com/a','https://a.volces.com:444/a','https://a.volces.com/a#x']) assert.equal(allowedImageOutputUrl(url),false);
+  assert.equal(allowedImageOutputUrl('https://ark-content.tos-cn-beijing.volces.com/result.png'),true);
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-image-url-'));let generated=0,downloaded=0;
+  const fetcher:typeof fetch=async(input,init)=>{
+    const url=String(input);
+    if(url.endsWith('/v1/models'))return fakeFetch(input,init);
+    if(url.endsWith('/quote'))return Response.json({hold:{status:'held',credits:46}});
+    if(url.endsWith('/v1/images/generations')){generated++;assert.equal(JSON.parse(String(init?.body)).response_format,undefined);return Response.json({data:[{url:'https://ark-content.tos-cn-beijing.volces.com/result.png'}]});}
+    assert.equal(url,'https://ark-content.tos-cn-beijing.volces.com/result.png');downloaded++;assert.equal(new Headers(init?.headers).get('authorization'),null);assert.equal(init?.redirect,'error');return new Response('fixture-image',{headers:{'content-type':'image/png'}});
+  };
+  try { const provider=new DispikeProvider(path.join(root,'config.json'),root,new DispikeGateway(credential(),fetcher));const result=await provider.generateImage({model:DEFAULTS.image,prompt:'original robot'});assert.equal(result.outputs.length,1);assert.equal(generated,1);assert.equal(downloaded,1); }
+  finally {await rm(root,{recursive:true,force:true});}
 });
