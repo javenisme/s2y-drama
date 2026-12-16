@@ -25,6 +25,9 @@ const cloudHtml = (html: string) => html.replace('<html ', `<html data-runtime-c
 export function allowedHostedRoute(method: string, pathname: string): boolean {
   if (/%|\\|\/\//.test(pathname)) return false;
   const p = pathname.replace(/^\/api/, '');
+  // Adapt history is personal data served by the account-scoped runtime.
+  // Keep analysis/generation and other local remake capabilities closed.
+  if (p === '/remake/adapt/sessions' || /^\/remake\/adapt\/[a-zA-Z0-9_-]+$/.test(p)) return method === 'GET';
   if (p === '/dispike/director') return method === 'POST';
   if (['/skills', '/pricing/go', '/pricing/config', '/models', '/providers', '/settings', '/account/status', '/account/balance', '/materials', '/templates/status', '/analytics/usage', '/assets', '/events'].includes(p)) return method === 'GET' || (p === '/settings' && method === 'PATCH');
   if (p === '/models/estimate') return method === 'POST';

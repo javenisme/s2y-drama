@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHostedApp, allowedHostedRoute, safeHostedBody } from '../server/dispike/hosted.ts';
@@ -212,4 +212,33 @@ test('Seedream omits unsupported response_format and securely accepts provider i
   };
   try { const provider=new DispikeProvider(path.join(root,'config.json'),root,new DispikeGateway(credential(),fetcher));const result=await provider.generateImage({model:DEFAULTS.image,prompt:'original robot'});assert.equal(result.outputs.length,1);assert.equal(generated,1);assert.equal(downloaded,1); }
   finally {await rm(root,{recursive:true,force:true});}
+});
+
+
+test('Adapt history loads empty and persisted sessions without leaking across accounts', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'drama-adapt-history-'));
+  const host = createHostedApp({ root, origin, fetcher: fakeFetch, verify: async token => credential(token) });
+  try {
+    const route = '/api/remake/adapt/sessions';
+    assert.equal((await host.app.request(route)).status, 401);
+    const a = await signedIn(host.app, userA); const b = await signedIn(host.app, userB);
+    const empty = await host.app.request(route, request(a));
+    assert.equal(empty.status, 200); assert.deepEqual(await empty.json(), { sessions: [] });
+    const store = new ProjectStore(path.join(root, userA, 'projects'));
+    await store.withUserDataScope({ accountId: userA, workspaceId: userA }, async () => {
+      const dir = path.join(store.userDataRoot!, '.adaptations', 'adapt-private');
+      await mkdir(dir, { recursive: true });
+      await writeFile(path.join(dir, 'analysis.json'), JSON.stringify({ id: 'adapt-private', sourceTitle: 'A private breakdown', sourceKind: 'story', suggestions: [], beats: [], createdAt: '2026-12-16T20:00:00.000Z' }));
+    });
+    const populated = await host.app.request(route, request(a));
+    assert.equal(populated.status, 200);
+    assert.equal((await populated.json()).sessions[0].sourceTitle, 'A private breakdown');
+    const other = await host.app.request(route, request(b));
+    assert.equal(other.status, 200); assert.deepEqual(await other.json(), { sessions: [] });
+    const detail = '/api/remake/adapt/adapt-private';
+    assert.equal((await host.app.request(detail, request(a))).status, 200);
+    assert.equal((await host.app.request(detail, request(b))).status, 404);
+    for (const method of ['POST', 'PATCH', 'DELETE']) assert.equal((await host.app.request(route, request(a, method, {}))).status, 403);
+    for (const route of ['/api/remake/adapt/analyze', '/api/remake/adapt/draft-script', '/api/remake/adapt/build-workflow']) assert.equal(allowedHostedRoute('POST', route), false);
+  } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
 });
