@@ -1,3 +1,4 @@
+import { HOSTED } from '../dispike/environment';
 import { initialRuntimeConfig, type RuntimeConfig } from '@shared/runtime-config';
 import type { RunConfirmation, RunReview } from '@shared/run-review';
 import type { MediaHealthMap } from '@shared/media-refs';
@@ -1888,8 +1889,8 @@ function createAppStore(
       void Promise.allSettled([
         get().refreshModels(),
         get().refreshAgents(),
-        get().loadAgentTasks(),
-        api.getMcpConfig().then((mcpConfig) => {
+        HOSTED ? Promise.resolve() : get().loadAgentTasks(),
+        HOSTED ? Promise.resolve() : api.getMcpConfig().then((mcpConfig) => {
           set({ mcpConfig });
           if (mcpConfig.newHosts?.length) {
             get().pushToast(get().locale === 'zh-CN'

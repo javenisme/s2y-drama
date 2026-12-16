@@ -116,6 +116,15 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
     syncHomeRoute(matchedTab ?? 'home');
   }, [matchedTab, syncHomeRoute]);
 
+  if (HOSTED) return <div className="otv-home-shell" data-testid="home-shell">
+    <aside className="otv-home-sidebar"><nav className="otv-sidebar-scroll" aria-label="工作台导航">
+      {[['/', '创作'], ['/projects', '项目'], ['/assets', '素材库'], ['/pricing', '价格与账单']].map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `otv-nav-item ${isActive ? 'active' : ''}`}>{label}</NavLink>)}
+      <a className="otv-nav-item" href="https://dispike.com/mcp" target="_blank" rel="noopener noreferrer">连接你的 Agent</a>
+      <a className="otv-nav-item" href="https://dispike.com/docs" target="_blank" rel="noopener noreferrer">帮助</a>
+    </nav></aside>
+    <main className="otv-home-main" ref={mainRef}><LazyBoundary variant="content" resetKey={location.pathname} onGoHome={() => void navigate('/')}><Outlet /></LazyBoundary></main>
+  </div>;
+
   const mainNav: Array<{ id: HomeTab; label: string; icon: typeof RiEditBoxLine }> = [
     { id: 'home', label: t.app.home, icon: RiEditBoxLine },
     { id: 'remake', label: t.app.adaptDrama, icon: RiFilmLine },

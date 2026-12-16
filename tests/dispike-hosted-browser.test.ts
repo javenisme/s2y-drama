@@ -40,7 +40,7 @@ test('hosted browser: branding, account connection, project canvas, director con
     assert.match(await page.title(),/Dispike Drama/);assert.doesNotMatch(await page.$eval('body',e=>e.textContent??''),/OpenDesign|OpenTV/);
     await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(e=>e.textContent?.includes('我已登录'));return b&&!b.disabled;});
     signedIn=true;await page.evaluate(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent?.includes('我已登录'))?.click();});
-    await page.waitForSelector('.drama-home');assert.match(await page.$eval('body',e=>e.textContent??''),/123.45 Credits/);
+    await page.waitForSelector('.drama-home');assert.equal(await page.$('a[href="/plugins"]'),null);assert.equal(await page.$('a[href="/mcp"]'),null);assert.match(await page.$eval('body',e=>e.textContent??''),/123.45 Credits/);
     await page.type('.drama-name input','浏览器测试项目');await page.evaluate(()=>{[...document.querySelectorAll('.drama-start-grid button')].find(e=>e.querySelector('h2')?.textContent==='短剧')?.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
     await page.waitForSelector('.react-flow',{timeout:20_000});await page.waitForSelector('.drama-director');
     assert.doesNotMatch(await page.$eval('body',e=>e.textContent??''),/登录 OpenDesign|OpenDesign TV/);
