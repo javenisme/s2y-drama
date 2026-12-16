@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { detach, json, readRuntime, tempDirectory, until } from './lifecycle.mjs';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ export async function installation(installer, legacy = false) {
   assert.ok(win || process.platform === 'darwin');
   assert.equal(process.env.OPENTV_DISPOSABLE_USER, '1', 'Use an empty, disposable OS account');
   await mkdir(reports, { recursive: true });
+  if (win) await copyFile(installer, join(reports, 'OpenDesign-TV-0.1.1-toast.1-win-x64-setup.exe'));
   const work = await tempDirectory('otv-');
   const root = join(work, '安装 测试', legacy ? 'OpenTV.app' : win ? 'OpenTV' : 'OpenDesign TV.app');
   const executable = win ? join(root, 'OpenTV.exe') : join(root, 'Contents/MacOS/OpenTV');

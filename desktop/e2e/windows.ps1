@@ -51,6 +51,9 @@ function Assert-Installed {
   foreach ($folder in 'DesktopDirectory', 'Programs') {
     $links = @(Get-Links $folder)
     if ($links.Count -ne 1 -or $shell.CreateShortcut($links[0].FullName).TargetPath -ne $exe) {
+      Write-Host "QA shortcut folder=$folder count=$($links.Count) expected=$exe"
+      foreach ($lnk in $links) { Write-Host "QA target=$($shell.CreateShortcut($lnk.FullName).TargetPath)" }
+      Get-ChildItem -LiteralPath ([Environment]::GetFolderPath($folder)) -Filter "*TV*.lnk" -Recurse | ForEach-Object { Write-Host "QA name=$($_.Name)" }
       throw "Expected one correct shortcut in $folder"
     }
   }
