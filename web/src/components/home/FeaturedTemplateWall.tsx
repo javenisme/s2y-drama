@@ -1,3 +1,4 @@
+import { HOSTED } from '../../dispike/environment';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import RiArrowRightLine from 'open-design-ui/icons/arrow-right-line';
 import { FeaturedTemplateCard } from './FeaturedTemplateCard';
@@ -120,7 +121,7 @@ export function FeaturedTemplateWall({
         badgeZh: cn?.badge || tpl.badge || '官方模板',
         badgeEn: en?.badge?.trim() || local?.badgeEn || tpl.badge || 'Featured',
         nodeCount: tpl.nodeCount ?? tpl.nodes.length,
-        estCost: tpl.estCost ?? '~$0.25',
+        estCost: HOSTED ? 'Dispike 报价' : tpl.estCost ?? '~$0.25',
         posterGradient: tpl.posterGradient ?? 'var(--otv-elevated)',
         posterAccent: tpl.posterAccent ?? 'var(--od-brand-primary, var(--otv-brand-primary))',
         posterTagZh: cn?.posterTag || tpl.posterTag || tpl.tags[0] || '模板',
@@ -159,13 +160,14 @@ export function FeaturedTemplateWall({
 
     const fallbackItems = FEATURED_CANVAS_CASES.map((item): FeaturedCanvasCase => {
       const matched = item.serverTemplateId ? serverById.get(item.serverTemplateId) : undefined;
-      if (!matched) return { ...item, isOfficial: true };
+      if (!matched) return { ...item, ...(HOSTED ? { estCost: 'Dispike 报价' } : {}), isOfficial: true };
       const coverImage = matched.coverImageUrl ?? item.coverImage;
       const sample =
         item.sample ??
         (matched.previewVideoUrl ? { poster: coverImage ?? '', video: matched.previewVideoUrl } : undefined);
       return {
         ...item,
+        ...(HOSTED ? { estCost: 'Dispike 报价' } : {}),
         isOfficial: true,
         category: mapTemplateCategory(matched.category),
         coverImage,

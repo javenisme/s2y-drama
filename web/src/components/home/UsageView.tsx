@@ -1,3 +1,5 @@
+import { HOSTED } from '../../dispike/environment';
+import { useDispikeAccount } from '../../dispike/account';
 import { useEffect, useMemo, useState } from 'react';
 import RiArrowDownSLine from 'open-design-ui/icons/arrow-down-s-line';
 import RiArrowRightLine from 'open-design-ui/icons/arrow-right-line';
@@ -81,6 +83,7 @@ function formatModalityLabel(mod: string, isZh: boolean): string {
 }
 
 export function UsageView({ embedded = false }: { embedded?: boolean }) {
+  const { account: dispikeAccount, refresh: refreshDispike } = useDispikeAccount();
   const t = useI18n();
   const navigate = useNavigate();
   const locale = useAppStore((s) => s.locale);
@@ -156,7 +159,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean }) {
     : !accountStatus
       ? pendingPlanLabel(isZh)
       : accountStatus.signedIn
-        ? `${planLabel ? `OpenDesign ${planLabel}` : pendingPlanLabel(isZh)} · ${scope.shortBadge}`
+        ? `${planLabel ? `Dispike ${planLabel}` : pendingPlanLabel(isZh)} · ${scope.shortBadge}`
         : isZh
           ? '开源本地版'
           : 'Local Studio';
@@ -202,7 +205,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean }) {
               loading={cloudBusy}
               data-testid="usage-refresh-btn"
               icon={cloudBusy ? undefined : <RiRefreshLine size={14} aria-hidden="true" />}
-              onClick={() => void handleRefreshAll()}
+              onClick={() => void (HOSTED ? refreshDispike() : handleRefreshAll())}
             >
               <span>{t.app.refresh}</span>
             </Button>
@@ -225,7 +228,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--od-space-8)', flexWrap: 'wrap' }}>
               <h2 className="otv-section-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--od-space-6)' }}>
                 <RiWallet3Line size={14} aria-hidden="true" />
-                <span>{isZh ? 'OpenDesign 云端工作区与余额' : 'OpenDesign Cloud Workspace & Balance'}</span>
+                <span>{isZh ? 'Dispike 账户与余额' : 'Dispike Account & Balance'}</span>
               </h2>
               <span
                 className={scope.isTeam ? 'otv-badge otv-badge-accent' : 'otv-badge'}
@@ -284,7 +287,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean }) {
                 loading={cloudBusy}
                 data-testid="usage-refresh-cloud-btn"
                 icon={cloudBusy ? undefined : <RiRefreshLine size={12} aria-hidden="true" />}
-                onClick={() => void handleRefreshAll()}
+                onClick={() => void (HOSTED ? refreshDispike() : handleRefreshAll())}
               >
                 <span>{isZh ? '刷新余额' : 'Refresh balance'}</span>
               </Button>
@@ -303,13 +306,13 @@ export function UsageView({ embedded = false }: { embedded?: boolean }) {
                     : 'Cloud Balance (Personal)'}
               </span>
               <div className="otv-kpi-value" data-testid="usage-cloud-balance">
-                {billing ? formatUsd(billing.balanceUsd) : '—'}
+                {HOSTED ? (dispikeAccount?.credits == null ? '—' : dispikeAccount.credits.toLocaleString() + ' Credits') : billing ? formatUsd(billing.balanceUsd) : '—'}
               </div>
               <span className="otv-kpi-sub">
                 {billing
                   ? isZh
-                    ? 'OpenDesign 云端实时可用余额（独立于本地估算）'
-                    : 'Live OpenDesign cloud balance (separate from local estimates)'
+                    ? 'Dispike Credits 实时余额（独立于项目费用估算）'
+                    : 'Live Dispike account balance (separate from local estimates)'
                   : accountStatus.billingSyncWarning
                     ? isZh
                       ? '云端余额暂未同步，请点击「刷新余额」重试'
@@ -333,8 +336,8 @@ export function UsageView({ embedded = false }: { embedded?: boolean }) {
                     ? `团队共享计费${accountStatus.workspaceRole ? ` · ${accountStatus.workspaceRole}` : ''}`
                     : `Team billing${accountStatus.workspaceRole ? ` · ${accountStatus.workspaceRole}` : ''}`
                   : isZh
-                    ? `个人账号 · ${accountStatus.email ?? 'OpenDesign'}`
-                    : `Personal · ${accountStatus.email ?? 'OpenDesign'}`}
+                    ? `个人账号 · ${accountStatus.email ?? 'Dispike'}`
+                    : `Personal · ${accountStatus.email ?? 'Dispike'}`}
               </span>
             </div>
 

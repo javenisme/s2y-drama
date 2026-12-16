@@ -1,3 +1,5 @@
+import { HOSTED } from '../../dispike/environment';
+import { useDispikeAccount } from '../../dispike/account';
 /// <reference types="vite/client" />
 import { rechargeIntentUrl } from '@shared/link-billing';
 import {
@@ -96,7 +98,17 @@ export function usePricingCms(locale: string): OpenTvPricingCmsConfig {
   return loaded?.locale === locale ? loaded.config : buildFallbackPricingConfig('prod', locale);
 }
 
+function useDispikeWallet() {
+  const { account, refresh } = useDispikeAccount();
+  const locale = useAppStore(s => s.locale);
+  const t = pricingText(locale);
+  const wallet: Wallet | undefined = account && account.credits !== null ? { workspaceId: account.userId, workspaceName: 'Dispike', balanceCents: account.credits * 100, canRecharge: true, firstTopUp: false } : undefined;
+  return { wallet, busy: false, signedIn: !!account, stale: !!account && !wallet, locale, t,
+    refresh: () => { void refresh(); }, checkout: async (_amount: number) => { window.open('https://dispike.com/dashboard/billing', '_blank', 'noopener,noreferrer'); } };
+}
+
 function useWallet() {
+  if (HOSTED) return useDispikeWallet();
   const account = useAppStore(s => s.accountStatus);
   const standalone = useAppStore(s => s.standalone);
   const toast = useAppStore(s => s.pushToast);
@@ -238,7 +250,7 @@ function StandaloneWalletBalance() {
   return <div className="tv-balance">
     <strong tabIndex={0}>
       <span>{t.balance} · </span>
-      {wallet ? '$' + (wallet.balanceCents / 100).toFixed(2) : '—'}
+      {wallet ? (HOSTED ? (wallet.balanceCents / 100).toLocaleString() + ' Credits' : '$' + (wallet.balanceCents / 100).toFixed(2)) : '—'}
       <RiInformationLine size={14} />
       <small role="tooltip">{signedIn ? hint : (t.signIn)}</small>
     </strong>

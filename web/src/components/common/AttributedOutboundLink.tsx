@@ -1,3 +1,4 @@
+import { HOSTED } from '../../dispike/environment';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import {
   Button,
@@ -68,6 +69,7 @@ export function AttributedOutboundLink<A extends UiClickArea>({
   icon,
   children,
 }: AttributedOutboundLinkProps<A>) {
+  if (HOSTED) return <a className={buttonClasses(variant, buttonSizes[size], className)} style={style} data-testid={testId} href={requestedTarget === 'pricing' ? 'https://dispike.com/pricing' : 'https://dispike.com/dashboard/billing'} target="_blank" rel="noopener noreferrer">{icon}{children}</a>;
   const locale = useAppStore((s) => s.locale);
   const guest = useAppStore(s => s.standalone && s.accountStatus?.signedIn === false && !s.accountStatus.reauthRequired && !s.sessionExpired);
   const dashboard = (requestedTarget === 'billing_plan' || requestedTarget === 'billing_recharge') &&

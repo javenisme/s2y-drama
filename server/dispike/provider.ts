@@ -29,7 +29,7 @@ export class DispikeProvider extends ProviderService {
   private catalogAt = 0;
   constructor(configPath: string, root: string, gateway: DispikeGateway) { super(configPath); this.root = path.resolve(root); this.gateway = gateway; }
   override async listProviders() { return [{ ...DISP_PROVIDER }]; }
-  override async getAccountStatus() { const c = this.gateway.credential; return { mode: 'byok' as const, signedIn: c.expiresAt > Date.now(), userId: c.userId, displayName: 'Dispike', plan: c.plan, accountScope: c.userId, connectorInstalled: false, checkedAt: new Date().toISOString() }; }
+  override async getAccountStatus() { const c = this.gateway.credential; return { mode: 'byok' as const, signedIn: c.expiresAt > Date.now(), userId: c.userId, displayName: 'Dispike', plan: c.plan, accountScope: c.userId, workspaceId: c.userId, workspaceName: 'Dispike', workspaceType: 'personal' as const, connectorInstalled: false, checkedAt: new Date().toISOString() }; }
   override async getAccountBalanceUsd() { return null; }
   override async getAgentLinkProfile(): ReturnType<ProviderService['getAgentLinkProfile']> { return null; }
   override async withWorkflowAccount<T>(expected: string | undefined, run: () => Promise<T>) { if (expected && expected !== this.gateway.credential.userId) throw new DispikeError('Account changed', 409); return run(); }

@@ -179,3 +179,20 @@ test('an HTTP 200 quote with no usable hold cannot trigger a paid image request'
   }));
   try{await assert.rejects(provider.generateImage({prompt:'test',model:DEFAULTS.image}));assert.equal(paid,0);}finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('restored templates preserve native CRUD and instantiation with private account storage', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-templates-'));
+  const host=createHostedApp({root,origin,fetcher:fakeFetch,verify:async token=>credential(token)});
+  try {
+    const a=await signedIn(host.app,userA),b=await signedIn(host.app,userB);
+    const before=await host.app.request('/api/templates',request(a));assert.equal(before.status,200);assert.ok((await before.json()).templates.length>0);
+    const template={id:'tpl-private-a',name:'A private template',nodes:[{id:'premise',type:'text',position:{x:0,y:0},data:{nodeType:'text',prompt:'An original story',status:'idle'}}],edges:[]};
+    const saved=await host.app.request('/api/templates',request(a,'POST',template));assert.equal(saved.status,201,await saved.clone().text());
+    const other=await host.app.request('/api/templates',request(b));assert.equal((await other.json()).templates.some((t:{id:string})=>t.id===template.id),false);
+    const created=await host.app.request('/api/projects/from-template',request(a,'POST',{templateId:template.id}));assert.equal(created.status,202,await created.clone().text());const queued=await created.json();let result:any;for(let i=0;i<100;i++){await new Promise(resolve=>setTimeout(resolve,10));const snapshot=await host.app.request(`/api/jobs/${queued.jobId}?projectId=${queued.job.projectId}`,request(a));assert.equal(snapshot.status,200,await snapshot.clone().text());const value=await snapshot.json();if(value.result){result=value.result;break;}if(value.job.status==='failed')throw new Error(value.job.error);}assert.ok(result,'Template job finished');assert.equal(result.canvas.nodes[0].data.prompt,'An original story');
+    const denied=await host.app.request(`/api/projects/${result.project.id}`,request(b));assert.notEqual(denied.status,200);
+    const prices=await host.app.request('/api/pricing/go',request(a));assert.equal(prices.status,200);assert.ok((await prices.json()).every((r:{provider:string;price:string})=>r.provider==='Dispike'&&!r.price.includes('$')));
+    const file=await readFile(path.join(root,userA,'templates.json'),'utf8');assert.match(file,/A private template/);assert.doesNotMatch(file,/sk-test/);
+    assert.equal((await host.app.request('/api/templates/tpl-private-a',request(a,'DELETE'))).status,200);
+  } finally {await host.close();await rm(root,{recursive:true,force:true});}
+});

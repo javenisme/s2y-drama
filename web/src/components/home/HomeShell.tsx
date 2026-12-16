@@ -56,7 +56,7 @@ function SidebarUsage({ balance }: { balance?: number }) {
   const hostBalance = useAppStore(s => s.billing.available ? s.billing.balance : null);
   const t = useI18n();
   const locale = useAppStore(s => s.locale);
-  const amount = !standalone ? hostBalance : balance == null ? null : '$' + balance.toLocaleString(locale, {
+  const amount = !standalone ? hostBalance : balance == null ? null : (HOSTED ? 'Credits ' : '$') + balance.toLocaleString(locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 4,
   });
@@ -116,15 +116,6 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
     syncHomeRoute(matchedTab ?? 'home');
   }, [matchedTab, syncHomeRoute]);
 
-  if (HOSTED) return <div className="otv-home-shell" data-testid="home-shell">
-    <aside className="otv-home-sidebar"><nav className="otv-sidebar-scroll" aria-label="工作台导航">
-      {[['/', '创作'], ['/projects', '项目'], ['/assets', '素材库'], ['/pricing', '价格与账单']].map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `otv-nav-item ${isActive ? 'active' : ''}`}>{label}</NavLink>)}
-      <a className="otv-nav-item" href="https://dispike.com/mcp" target="_blank" rel="noopener noreferrer">连接你的 Agent</a>
-      <a className="otv-nav-item" href="https://dispike.com/docs" target="_blank" rel="noopener noreferrer">帮助</a>
-    </nav></aside>
-    <main className="otv-home-main" ref={mainRef}><LazyBoundary variant="content" resetKey={location.pathname} onGoHome={() => void navigate('/')}><Outlet /></LazyBoundary></main>
-  </div>;
-
   const mainNav: Array<{ id: HomeTab; label: string; icon: typeof RiEditBoxLine }> = [
     { id: 'home', label: t.app.home, icon: RiEditBoxLine },
     { id: 'remake', label: t.app.adaptDrama, icon: RiFilmLine },
@@ -151,7 +142,7 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
     ? (accountStatus.displayName || accountStatus.email || 'O').slice(0, 1).toUpperCase()
     : 'L';
   const userLabel = accountStatus?.signedIn
-    ? accountStatus.displayName || accountStatus.email || 'OpenDesign'
+    ? accountStatus.displayName || accountStatus.email || 'Dispike'
     : standalone
       ? hasLocalByokKey
         ? t.app.byokMode
@@ -340,7 +331,7 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
                       <RiCloudLine size={14} aria-hidden="true" />
                       {scope.isTeam
                         ? `${isZh ? '团队' : 'Team'} · ${scope.displayName}`
-                        : 'OpenDesign Cloud'}
+                        : 'Dispike'}
                     </span>
                   </div>
                   <Divider hairline="subtle" />

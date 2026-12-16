@@ -1,3 +1,4 @@
+import { apiFetch } from '../api/transport';
 import { HOSTED } from '../dispike/environment';
 import { initialRuntimeConfig, type RuntimeConfig } from '@shared/runtime-config';
 import type { RunConfirmation, RunReview } from '@shared/run-review';
@@ -2183,7 +2184,17 @@ function createAppStore(
     void get().refreshProjectAssets(project.id);
     // A blank project can navigate immediately. Waiting for its session list
     // here leaves the old URL (and active tab) pointing at the previous project.
-    const loadingSessions = get().loadSessions(project.id, targetCanvasId);
+    const loadingSessions = HOSTED ? Promise.resolve() : get().loadSessions(project.id, targetCanvasId);
+
+    if (HOSTED && input.launchAgent) {
+      if (!input.initialPrompt?.trim()) { get().pushToast('附件已保存，请补充故事描述后在导演面板继续。'); return project; }
+      set({ agentDock: 'sidebar' });
+      const response = await apiFetch('/dispike/director', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: project.id, canvasId: targetCanvasId, prompt: input.initialPrompt }) });
+      const result = await response.json();
+      if (!response.ok) get().pushToast(result.error || '故事草稿未生成。', 'warning');
+      await get().openCanvas(project.id, targetCanvasId);
+      return project;
+    }
 
     if (input.launchAgent && (input.initialPrompt?.trim() || uploadedAttachments.length > 0)) {
       await loadingSessions;

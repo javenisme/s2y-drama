@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { App } from '../App';
 import { Button } from 'open-design-ui/button';
 import { useAppStore } from '../store/useAppStore';
@@ -6,8 +6,7 @@ import './hosted.css';
 
 const ACCOUNT = 'https://dispike.com';
 import { HOSTED } from './environment';
-type Account = { userId: string; email?: string; credits: number | null };
-const AccountContext = createContext<{ account: Account | null; refresh: () => Promise<void> }>({ account: null, refresh: async () => {} });
+import { AccountContext, type Account } from './account';
 const directFetch = window.fetch.bind(window);
 
 /** Every paid cloud operation requires an explicit, one-use confirmation bound to its saved canvas revision. */
@@ -74,29 +73,6 @@ export function DispikeAccountMenu() {
   const { account, refresh } = useContext(AccountContext);
   return <div className="drama-account"><a href="https://dispike.com/dashboard/billing" target="_blank" rel="noopener noreferrer">{account?.credits === null || !account ? '查看 Credits' : `${account.credits.toLocaleString()} Credits`}</a><Button variant="ghost" size="sm" type="button" onClick={() => { void refresh(); }} aria-label="刷新余额">刷新</Button><span title={account?.email}>{account?.email ?? 'Dispike 账户'}</span><Button variant="ghost" size="sm" type="button" onClick={() => { void directFetch('/api/dispike/session', { method: 'DELETE' }).then(() => location.reload()); }}>退出 Drama</Button></div>;
 }
-
-export function DispikeHome() {
-  const create = useAppStore(s => s.createProject);
-  const [name, setName] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  async function start(kind: 'short-drama' | 'comic-drama' | 'video') {
-    setBusy(true); setError('');
-    try { const project = await create({ name: name.trim() || (kind === 'short-drama' ? '我的短剧' : kind === 'comic-drama' ? '我的漫剧' : '我的影片'), kind, aspectRatio: '9:16' }); if (project) location.assign(`/projects/${encodeURIComponent(project.id)}/canvas/${encodeURIComponent(project.activeCanvasId)}`); }
-    catch { setError('创建失败，请稍后重试。'); } finally { setBusy(false); }
-  }
-  return <section className="drama-home"><div className="drama-home-intro"><p>Dispike Drama</p><h1>你的故事，下一幕。</h1><p>在无限画布上编排剧本、角色、分镜、视频和声音。</p></div>
-    <label className="drama-name">项目名称<input value={name} onChange={e => setName(e.target.value)} maxLength={120} placeholder="为你的新故事命名" /></label>
-    <div className="drama-start-grid">{([{ kind: 'short-drama', name: '短剧', description: '建立角色与场景，逐镜头制作竖屏故事。' }, { kind: 'comic-drama', name: '漫剧', description: '从分镜画面开始，用声音和动态串联叙事。' }, { kind: 'video', name: '影片与广告', description: '编排创意、产品画面、旁白与成片。' }] as const).map(item => <Button key={item.kind} disabled={busy} onClick={() => { void start(item.kind); }}><h2>{item.name}</h2><p>{item.description}</p><span>创建空白项目 →</span></Button>)}</div>
-    {error && <p role="alert">{error}</p>}<p className="drama-muted">项目保存免费。点击生成前确认本次执行，费用从现有 Dispike Credits 结算。</p>
-    <div className="drama-home-links"><a href="/projects">我的项目</a><a href="/assets">素材库</a><a href="/pricing">价格与账单</a><a href="https://dispike.com/mcp">连接你的 Agent</a></div>
-  </section>;
-}
-
-export function DispikeBillingPage() {
-  const { account } = useContext(AccountContext);
-  return <section className="drama-home"><h1>一个账户，一份 Credits 余额。</h1><p>Dispike Drama 与 Studio 共用现有套餐和 Credits，未另设订阅或改变模型价格。</p><h2>{account?.credits == null ? '余额暂不可得' : `${account.credits.toLocaleString()} Credits`}</h2><p>图片与视频提交前由网关校验报价并预扣额度，完成后按结果结算、释放差额。文本与音频按实际用量计费。</p><p>模型展示价格、预扣和实际结算可能不同，最终以账户账单为准。未取得报价时不会提交图片或视频生成。</p><div className="drama-home-links"><a href="https://dispike.com/pricing" target="_blank" rel="noopener noreferrer">当前模型价格与套餐</a><a href="https://dispike.com/dashboard/billing" target="_blank" rel="noopener noreferrer">充值与用量明细</a></div></section>;
-}
-
-export function CloudUnavailable({ children }: { children?: ReactNode }) { return <section className="drama-home"><h1>云端工作台</h1><p>{children ?? '此功能属于桌面本地环境，云端未开放。本地目录、命令行和设备凭证不会暴露给其他账户。'}</p><a href="/projects">返回我的项目</a></section>; }
 
 export function DispikeCloudDialog({ kind }: { kind: string }) {
   const close = useAppStore(s => s.closeModal); const theme = useAppStore(s => s.theme); const setTheme = useAppStore(s => s.setTheme);

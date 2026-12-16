@@ -1,5 +1,3 @@
-import { HOSTED } from '../dispike/environment';
-import { DispikeHome, DispikeBillingPage, CloudUnavailable } from '../dispike/HostedApp';
 import { lazy, Suspense, use } from 'react';
 import { PortalContainer } from '../productRoot';
 import { isHostChromeMode } from '../utils/hostChrome';
@@ -38,7 +36,6 @@ const LazyRootRouteErrorBoundary = lazy(() =>
 );
 
 function PricingRoute() {
-  if (HOSTED) return <DispikeBillingPage />;
   const enabled = useAppStore(s => s.runtimeConfig.featureFlags.pricingPageEnabled);
   return use(PortalContainer) || isHostChromeMode() || !enabled ? <NotFoundPage /> : <PricingPage />;
 }
@@ -73,7 +70,7 @@ export const appRoutes: RouteObject[] = [
     children: [
       {
         path: 'settings/:section?',
-        element: HOSTED ? <CloudUnavailable /> : <SettingsPage />,
+        element: <SettingsPage />,
       },
       {
         path: 'projects/:projectId',
@@ -87,18 +84,18 @@ export const appRoutes: RouteObject[] = [
       {
         element: <HomeShell />,
         children: [
-          { index: true, element: HOSTED ? <DispikeHome /> : <HomePage /> },
-          { path: 'remake', element: HOSTED ? <CloudUnavailable /> : <RemakePage /> },
+          { index: true, element: <HomePage /> },
+          { path: 'remake', element: <RemakePage /> },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'assets', element: <AssetsPage /> },
-          { path: 'mcp-hub', element: HOSTED ? <CloudUnavailable /> : <McpPage /> },
-          { path: 'plugins', element: HOSTED ? <CloudUnavailable /> : <PluginsPage /> },
+          { path: 'mcp-hub', element: <McpPage /> },
+          { path: 'plugins', element: <PluginsPage /> },
           { path: 'pricing', element: <PricingRoute /> },
-          { path: 'usage', element: HOSTED ? <DispikeBillingPage /> : <UsagePage /> },
-          { path: 'academy', element: HOSTED ? <CloudUnavailable /> : <CommunityPage mode="academy" /> },
-          { path: 'featured', element: HOSTED ? <CloudUnavailable /> : <CommunityPage mode="featured" /> },
-          { path: 'challenge', element: HOSTED ? <CloudUnavailable /> : <CommunityPage mode="challenge" /> },
-          { path: 'skills', element: HOSTED ? <CloudUnavailable /> : <SkillsPage /> },
+          { path: 'usage', element: <UsagePage /> },
+          { path: 'academy', element: <CommunityPage mode="academy" /> },
+          { path: 'featured', element: <CommunityPage mode="featured" /> },
+          { path: 'challenge', element: <CommunityPage mode="challenge" /> },
+          { path: 'skills', element: <SkillsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

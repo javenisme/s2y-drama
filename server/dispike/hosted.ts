@@ -18,7 +18,7 @@ const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const safeId = /^[a-zA-Z0-9_-]{1,180}$/;
 const mutation = (method: string) => !['GET', 'HEAD', 'OPTIONS'].includes(method);
-const CLOUD_CONFIG = { featureFlags: { pricingPageEnabled: false, communityContentReady: false, hostedSkillsCatalogEnabled: false }, notices: [] };
+const CLOUD_CONFIG = { featureFlags: { pricingPageEnabled: true, communityContentReady: true, hostedSkillsCatalogEnabled: false }, notices: [] };
 const cloudHtml = (html: string) => html.replace('<html ', `<html data-runtime-config="${encodeURIComponent(JSON.stringify(CLOUD_CONFIG))}" `);
 
 /** Explicit allowlist: local filesystem, shell/CLI agents, provider config and upstream billing never go public. */
@@ -26,9 +26,12 @@ export function allowedHostedRoute(method: string, pathname: string): boolean {
   if (/%|\\|\/\//.test(pathname)) return false;
   const p = pathname.replace(/^\/api/, '');
   if (p === '/dispike/director') return method === 'POST';
-  if (['/models', '/providers', '/settings', '/account/status', '/account/balance', '/materials', '/templates', '/templates/status', '/analytics/usage', '/assets', '/events'].includes(p)) return method === 'GET' || (p === '/settings' && method === 'PATCH');
+  if (['/skills', '/pricing/go', '/pricing/config', '/models', '/providers', '/settings', '/account/status', '/account/balance', '/materials', '/templates/status', '/analytics/usage', '/assets', '/events'].includes(p)) return method === 'GET' || (p === '/settings' && method === 'PATCH');
   if (p === '/models/estimate') return method === 'POST';
   if (p === '/projects') return method === 'GET' || method === 'POST';
+  if (p === '/templates') return ['GET', 'POST'].includes(method);
+  if (p === '/templates/refresh') return method === 'POST';
+  if (/^\/templates\/[a-zA-Z0-9_-]+$/.test(p)) return method === 'DELETE';
   if (p === '/projects/from-template') return method === 'POST';
   if (/^\/jobs(?:\/[a-zA-Z0-9_-]+(?:\/download)?)?$/.test(p)) return method === 'GET';
   if (/^\/jobs\/[a-zA-Z0-9_-]+\/cancel$/.test(p)) return method === 'POST';
@@ -96,7 +99,7 @@ export function createHostedApp(options: HostedOptions = {}) {
         const projects = path.join(accountRoot, 'projects');
         await mkdir(path.join(accountRoot, 'exports'), { recursive: true, mode: 0o700 });
         const provider = new DispikeProvider(configPath, projects, new DispikeGateway(credential, fetcher));
-        const handle = await createServer({ projectsDir: projects, configPath, providerService: provider, disableLocalIntegrations: true, enableWatcher: false, writeRuntimeState: false,
+        const handle = await createServer({ projectsDir: projects, configPath, providerService: provider, disableLocalIntegrations: true, templatesPath: path.join(accountRoot, 'templates.json'), prismCatalog: { env: 'off', cacheDir: path.join(accountRoot, 'template-cache') }, skills: { homeDir: accountRoot, includeCustom: false, sourceMode: 'repository' }, enableWatcher: false, writeRuntimeState: false,
           canAccessProject: (_req, id) => safeId.test(id) && existsSync(path.join(projects, id, 'project.json')),
           getUserDataScope: () => ({ accountId: credential.userId, workspaceId: credential.userId }), trustedOrigins: [origin],
           jobLimits: { tempRoot: path.join(accountRoot, 'exports'), concurrency: 3 }, tracking: { initialTelemetryEnabled: false },
@@ -145,9 +148,11 @@ export function createHostedApp(options: HostedOptions = {}) {
     if (c.req.method === 'GET' && pathname === '/api/agents') return c.json({ agents: [] });
     if (c.req.method === 'GET' && pathname === '/api/tracking/config') return c.json({ enabled: false });
     if (c.req.method === 'GET' && pathname === '/api/github-stars') return c.json({ available: false, stars: null });
-    if (c.req.method === 'GET' && pathname === '/api/skills') return c.json({ skills: [] });
+    if (c.req.method === 'GET' && pathname === '/api/agent/tasks') return c.json({ tasks: [] });
+    if (c.req.method === 'GET' && pathname === '/api/mcp/config') return c.json({ endpoint: 'https://studio.dispike.com/api/mcp', stdioCommand: '', clients: [], tools: [], resources: [] });
     if (pathname !== '/api/dispike/quote' && !allowedHostedRoute(c.req.method, pathname)) return c.json({ error: '此本地功能未在云端开放。' }, 403);
     const runtime = await getRuntime(session.credential);
+    if (pathname === '/api/pricing/go') { const models = await runtime.provider.listModels(); return c.json(models.map(m => ({ slug: m.id, name: m.name, type: m.modality === 'text' ? 'llm' : m.modality, provider: 'Dispike', icon: '/favicon.svg', price: '以 Dispike 实际报价与账单为准', input: '', output: '' }))); }
     if (pathname === '/api/account/status') return c.json({ account: await runtime.provider.getAccountStatus() });
     let body: unknown;
     if (mutation(c.req.method) && c.req.header('content-type')?.includes('application/json')) {
@@ -167,6 +172,11 @@ export function createHostedApp(options: HostedOptions = {}) {
         count = node ? Number(canvas.nodes.some(n => n.id === node)) : target?.all === true ? canvas.nodes.filter(n => n.type !== 'editor').length : (target?.nodeIds?.length ?? 0);
         if (!count || count > 50) return c.json({ error: '请选择 1–50 个节点执行。' }, 400);
         const selected = canvas.nodes.filter(n => node ? n.id === node : target?.all === true || target?.nodeIds?.includes(n.id));
+        // Imported templates cannot select a local CLI model or a different provider at execution time.
+        for (const item of selected) {
+          const modality = item.type === 'image' || item.type === 'video' || item.type === 'audio' ? item.type : 'text';
+          if (item.data.model || item.data.providerId) await runtime.provider.resolveModel(item.data.model, modality, item.data.providerId);
+        }
         // These are reference reservations for saved settings, never a substitute for the exact pre-dispatch quote.
         for (const item of selected) {
           if (item.type !== 'image' && item.type !== 'video') continue;

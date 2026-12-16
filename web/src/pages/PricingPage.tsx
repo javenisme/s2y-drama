@@ -1,3 +1,5 @@
+import { HOSTED } from '../dispike/environment';
+import { useAppStore } from '../store/useAppStore';
 import { apiFetch } from '../api/transport';
 import { Button } from 'open-design-ui/button';
 import snapshot from '../components/billing/go-pricing.json';
@@ -12,6 +14,7 @@ import { repeatTiers as defaultRepeatTiers } from '../components/billing/bonus';
 import './pricing.css';
 
 export default function PricingPage() {
+  const availableModels = useAppStore(s => s.models);
   const { t: baseCopy, locale, busy, checkout, wallet, signedIn, refresh, stale } = useBilling();
   const cmsConfig = usePricingCms(locale);
   const t = cmsConfig.copyOverrides ? { ...baseCopy, ...cmsConfig.copyOverrides } : baseCopy;
@@ -24,7 +27,7 @@ export default function PricingPage() {
   const [category, select] = useState('all');
   const [editedAmount, setCustom] = useState<string>();
   const custom = editedAmount ?? String(minCustomUsd);
-  const minimumLabel = t.min.replace('{minimum}', usd(minCustomUsd));
+  const minimumLabel = HOSTED ? '实际充值金额请在 Dispike 页面确认' : t.min.replace('{minimum}', usd(minCustomUsd));
   const amount = Number(custom);
   const forbidden = wallet?.canRecharge === false;
   const disabled = busy || stale || forbidden || (signedIn && !wallet);
@@ -33,19 +36,19 @@ export default function PricingPage() {
     firstBonusPercent: cmsConfig.firstTopUpBonusPercent,
     repeatTiers: activeRepeatTiers,
   });
-  const showOffers = preview || first || repeat;
+  const showOffers = !HOSTED && (preview || first || repeat);
   const max = first ? wallet?.firstRechargeMaxUsd : undefined;
   const aboveLimit = max != null && amount > max;
-  const valid = /^\d+$/.test(custom) && amount >= minCustomUsd && Number.isSafeInteger(amount * 100) && !aboveLimit;
+  const valid = /^\d+$/.test(custom) && (HOSTED ? amount > 0 : amount >= minCustomUsd) && Number.isSafeInteger(amount * 100) && !aboveLimit;
   const pay = preview ? t.pay : t.openRecharge;
   const customBonus = valid ? bonusFor(amount) : undefined;
   const customTotal = amount + (customBonus ?? 0) / 100;
-  const [catalog, setCatalog] = useState(snapshot);
+  const [catalog, setCatalog] = useState(HOSTED ? [] : snapshot);
   useEffect(() => {
     const controller = new AbortController();
     apiFetch('/pricing/go', { signal: controller.signal })
       .then(res => res.ok ? res.json() : null)
-      .then(rows => { if (Array.isArray(rows) && rows.length) setCatalog(rows); })
+      .then(rows => { if (Array.isArray(rows) && (HOSTED || rows.length)) setCatalog(rows); })
       .catch(() => { /* fail-open: retain the bundled catalog when the remote catalog is unavailable. */ });
     return () => controller.abort();
   }, []);
@@ -62,7 +65,7 @@ export default function PricingPage() {
     return { ...model, label: localizedSpec(label, locale), cost, output };
   });
 
-  const cards = models.filter(m => m.featured);
+  const cards = HOSTED ? availableModels.filter(m => m.modality === 'image' || m.modality === 'video').map(m => ({ slug: m.id, name: m.name, icon: m.modality === 'video' ? 'bytedance' : 'bytedance', unit: m.modality === 'video' ? 'clip' : 'image', label: 'Dispike', cost: '提交前报价', output: (_total: number) => '—' })) : models.filter(m => m.featured);
   const examples = cards.filter(m => m.slug === 'doubao-seedance-2-5-260628' || m.slug === 'nano-banana-3');
   const groups = [
     ['all', t.all], ['video', t.video], ['image', t.picture],
@@ -75,7 +78,7 @@ export default function PricingPage() {
   const media = catalog.map(row => {
     const model = models.find(m => m.slug === row.slug);
     const name = model?.name ?? row.name;
-    const cost = row.type === 'llm'
+    const cost = HOSTED ? row.price : row.type === 'llm'
       ? `${t.input} ${row.input} · ${t.output} ${row.output} / ${t.million}`
       : row.price.replace(/\s*\/\s*(.+)$/, (_, unit) => ' / ' + (units[unit] ?? unit));
     const label = model && model.unit !== 'request'
@@ -97,7 +100,7 @@ export default function PricingPage() {
         {preview && <span>{t.preview}</span>}
         {wallet && <span className="tv-workspace">{preview ? t.workspace : wallet.workspaceName}</span>}
         {signedIn ? <>
-          <strong aria-live="polite">{t.balance} · {wallet ? usd(wallet.balanceCents / 100) : '—'} USD</strong>
+          <strong aria-live="polite">{t.balance} · {wallet ? (HOSTED ? (wallet.balanceCents / 100).toLocaleString() : usd(wallet.balanceCents / 100)) : '—'} {HOSTED ? 'Credits' : 'USD'}</strong>
           {!preview && <Button variant="plain" type="button" onClick={() => refresh()} disabled={busy}>
             <RiRefreshLine size={14} aria-hidden="true" />{t.refresh}
           </Button>}
@@ -112,10 +115,10 @@ export default function PricingPage() {
       {first && (' ' + firstInfo)}
       {repeat && (' ' + t.repeatInfo)}
     </> : <>
-      {t.checkoutInfo}
-      {(first || repeat) && <><br />{t.expiry}{first && (' ' + firstInfo)}{repeat && (' ' + t.repeatInfo)}</>}
+      {HOSTED ? '与 Dispike 共用 Credits。下列金额仅作参考，请在 Dispike 充值页自行输入并核对金额与优惠。模型费用以网关报价和账单为准。' : t.checkoutInfo}
+      {!HOSTED && (first || repeat) && <><br />{t.expiry}{first && (' ' + firstInfo)}{repeat && (' ' + t.repeatInfo)}</>}
     </>}</p>
-    {repeat && <div className="tv-tiers">{tiers}</div>}
+    {!HOSTED && repeat && <div className="tv-tiers">{tiers}</div>}
     <div className="tv-packs">
       {presetAmounts.map(n => {
         const bonus = bonusFor(n);
@@ -155,7 +158,7 @@ export default function PricingPage() {
         </span>)}
       </output>}
       <span id="tv-min" aria-live="polite">{aboveLimit ? (t.cap + ' ') + usd(max) :
-        !valid ? t.invalid.replace('{minimum}', usd(minCustomUsd)) :
+        !valid ? (HOSTED ? '请输入正整数金额；实际可充值金额以 Dispike 为准' : t.invalid.replace('{minimum}', usd(minCustomUsd))) :
         !signedIn ? (preview ? t.bonusLogin : minimumLabel) :
             first ? t.firstCustom :
             customBonus ? (t.repeatCustom + ' ') + usd(customBonus / 100) :

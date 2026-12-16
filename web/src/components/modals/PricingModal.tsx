@@ -1,3 +1,5 @@
+import { HOSTED } from '../../dispike/environment';
+import PricingPage from '../../pages/PricingPage';
 import { useCallback, useEffect, useState } from 'react';
 import { WorkspaceBillingActions } from '../common/WorkspaceBillingActions';
 import { ConfirmBillingWorkspace } from '../common/ConfirmBillingWorkspace';
@@ -69,6 +71,8 @@ export function PricingModal({ triggerHookId }: { triggerHookId?: OpenTvHookId }
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [handleDismiss]);
+
+  if (HOSTED) return <div className="otv-modal-backdrop" onClick={handleDismiss} data-testid="pricing-modal"><section className="otv-modal" role="dialog" aria-modal="true" aria-label="Dispike Credits" onClick={event=>event.stopPropagation()}><div className="otv-modal-head"><h2>Dispike Credits</h2><Button variant="ghost" onClick={handleDismiss}>{t.app.close}</Button></div><div className="otv-modal-body"><PricingPage /></div></section></div>;
 
   const budgetVideos = CURATED_MODELS.filter(
     (m) => m.modality === 'video' && m.costTier === 'budget-10x',
