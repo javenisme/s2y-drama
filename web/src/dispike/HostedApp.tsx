@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { App } from '../App';
 import { Button } from 'open-design-ui/button';
 import { useAppStore } from '../store/useAppStore';
@@ -67,11 +67,6 @@ export function HostedApp() {
     <nav><a href="https://dispike.com/pricing">价格</a><a href="https://dispike.com/docs">帮助</a><a href="https://dispike.com/privacy">隐私政策</a></nav>
   </main>;
   return <AccountContext value={{ account, refresh }}><App /></AccountContext>;
-}
-
-export function DispikeAccountMenu() {
-  const { account, refresh } = useContext(AccountContext);
-  return <div className="drama-account"><a href="https://dispike.com/dashboard/billing" target="_blank" rel="noopener noreferrer">{account?.credits === null || !account ? '查看 Credits' : `${account.credits.toLocaleString()} Credits`}</a><Button variant="ghost" size="sm" type="button" onClick={() => { void refresh(); }} aria-label="刷新余额">刷新</Button><span title={account?.email}>{account?.email ?? 'Dispike 账户'}</span><Button variant="ghost" size="sm" type="button" onClick={() => { void directFetch('/api/dispike/session', { method: 'DELETE' }).then(() => location.reload()); }}>退出 Drama</Button></div>;
 }
 
 export function DispikeCloudDialog({ kind }: { kind: string }) {

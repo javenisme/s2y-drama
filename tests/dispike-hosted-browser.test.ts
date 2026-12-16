@@ -43,7 +43,7 @@ test('hosted browser: branding, account connection, project canvas, director con
     await page.waitForSelector('[data-testid="home-composer-input"]');
     await page.waitForSelector('[data-testid="home-featured-wall"]');
     assert.ok(await page.$('.otv-featured-card'));await mkdir('.verify',{recursive:true});await page.screenshot({path:'.verify/dispike-drama-create-restored.png',fullPage:false});
-    assert.match(await page.$eval('body',e=>e.textContent??''),/123.45 Credits/);
+    assert.equal(await page.$('.drama-account'),null);assert.doesNotMatch(await page.$eval('body',e=>e.textContent??''),/退出 Drama|fixture@example.invalid/);
     await page.click('.otv-featured-card button');await page.waitForSelector('[data-testid="template-detail-dialog"]');await page.keyboard.press('Escape');
     await page.type('[data-testid="home-composer-input"]','写一个暖色3D原创故事');
     const cancelledLaunch=new Promise<void>(resolve=>page.once('dialog',dialog=>{void dialog.dismiss().then(resolve);}));await page.click('[data-testid="home-composer-launch"]');await cancelledLaunch;

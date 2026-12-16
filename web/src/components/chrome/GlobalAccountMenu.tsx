@@ -1,5 +1,4 @@
 import { HOSTED } from '../../dispike/environment';
-import { DispikeAccountMenu } from '../../dispike/HostedApp';
 import { use, useState } from 'react';
 import RiBuilding2Line from 'open-design-ui/icons/building-2-line';
 import RiLoginBoxLine from 'open-design-ui/icons/login-box-line';
@@ -32,7 +31,7 @@ import { SelectDropdown } from '../common/SelectDropdown';
 import './global-account-menu.css';
 
 export function GlobalAccountMenu() {
-  return HOSTED ? <DispikeAccountMenu /> : <LocalAccountMenu />;
+  return HOSTED ? null : <LocalAccountMenu />;
 }
 
 function LocalAccountMenu() {
