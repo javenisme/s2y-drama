@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createHostedApp, allowedHostedRoute, safeHostedBody } from '../server/dispike/hosted.ts';
 import { DispikeGateway, verifyCredential, signature, type AccountCredential } from '../server/dispike/gateway.ts';
 import { allowedImageOutputUrl, DispikeProvider } from '../server/dispike/provider.ts';
-import { DEFAULTS } from '../server/dispike/catalog.ts';
+import { DEFAULTS, dispikeCatalog } from '../server/dispike/catalog.ts';
 import { EventBus, withEventScope } from '../server/events.ts';
 import { ProjectStore } from '../server/projects/store.ts';
 
@@ -240,5 +240,78 @@ test('Adapt history loads empty and persisted sessions without leaking across ac
     assert.equal((await host.app.request(detail, request(b))).status, 404);
     for (const method of ['POST', 'PATCH', 'DELETE']) assert.equal((await host.app.request(route, request(a, method, {}))).status, 403);
     for (const route of ['/api/remake/adapt/analyze', '/api/remake/adapt/draft-script', '/api/remake/adapt/build-workflow']) assert.equal(allowedHostedRoute('POST', route), false);
+  } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+
+test('live account catalog discovers compatible text updates and keeps media behind implemented profiles', () => {
+  const ids = new Set(['gpt-6.2-sol', 'gemini-4-hydrogen', 'glm-5-4-261123', 'future-text', 'future-multimodal', 'gpt-image-2', 'wand-1.5-pro', 'speech-2.6-turbo', 'smart_router', 'bad/../model']);
+  const rows = [
+    { id: 'gpt-6.2-sol', mode: 'chat' }, { id: 'gemini-4-hydrogen', mode: 'chat' },
+    { id: 'future-text', mode: 'chat' }, { id: 'future-text', mode: 'image_generation' },
+    { id: 'future-multimodal', mode: 'unknown' }, { id: 'gpt-image-2', mode: 'chat' },
+    { id: 'bad/../model', mode: 'chat' }, { id: 'not-in-account', mode: 'chat' }, null,
+  ];
+  const models = dispikeCatalog(ids, rows);
+  assert.deepEqual(models.map(model => model.id), ['gpt-6.2-sol', 'gemini-4-hydrogen', 'glm-5-4-261123', 'future-text']);
+  assert.ok(models.every(model => model.modality === 'text' && model.providerId === 'dispike'));
+  assert.equal(dispikeCatalog(new Set(['gpt-6.2-sol']), [{ id: 'gpt-6.2-sol', mode: 'image_generation' }]).length, 0);
+  assert.equal(dispikeCatalog(new Set(['xcity/claude-opus-5-5']))[0].displayName, 'Claude Opus 5.5');
+});
+
+test('model refresh follows account permission changes and forwards a newly available text model', async () => {
+  let allowed = true; const paid: Array<Record<string, unknown>> = [];
+  const provider = new DispikeProvider('/tmp/unused-drama-config', '/tmp', new DispikeGateway(credential(), async (input, init) => {
+    if (String(input).endsWith('/v1/models')) return Response.json({ data: allowed ? [{ id: 'gpt-6.2-sol', mode: 'chat' }] : [] });
+    paid.push(JSON.parse(String(init?.body)));
+    return Response.json({ choices: [{ message: { content: 'A new scene.' } }], usage: { total_tokens: 12 } });
+  }));
+  const models = await provider.listModelsWithWarnings({ refresh: true });
+  assert.deepEqual(models.models.map(model => model.id), ['gpt-6.2-sol']);
+  const result = await provider.generateText({ model: 'gpt-6.2-sol', messages: [{ role: 'user', content: 'Write a scene.' }], maxTokens: 64 });
+  assert.equal(result.content, 'A new scene.'); assert.equal(paid[0].model, 'gpt-6.2-sol');
+  allowed = false; await provider.listModelsWithWarnings({ refresh: true });
+  await assert.rejects(provider.generateText({ model: 'gpt-6.2-sol', messages: [{ role: 'user', content: 'Do not submit.' }] }), /当前账户不支持/);
+  assert.equal(paid.length, 1);
+});
+
+test('unsupported Agent tool calls fail before dispatch instead of silently dropping tools', async () => {
+  let calls = 0; const provider = new DispikeProvider('/tmp/unused-drama-config', '/tmp', new DispikeGateway(credential(), async () => { calls++; throw new Error('No request expected'); }));
+  await assert.rejects(provider.generateText({ messages: [{ role: 'user', content: 'Use a tool.' }], tools: [{ type: 'function', function: { name: 'lookup', description: 'Look up a value', parameters: { type: 'object', properties: {} } } }] }), /尚未就绪/);
+  await assert.rejects(provider.generateText({ messages: [{ role: 'tool', tool_call_id: 'call-test', content: 'result' }] }), /尚未就绪/);
+  assert.equal(calls, 0);
+});
+
+test('additional Seedance profiles validate modes and do not send unsupported audio parameters', async () => {
+  const provider = new DispikeProvider('/tmp/unused-drama-config', '/tmp', new DispikeGateway(credential(), async () => Response.json({ data: [{ id: 'seedance-1-0-pro-250528' }, { id: 'dreamina-seedance-2-0-fast-260128' }] })));
+  const legacy = await provider.videoBody({ model: 'seedance-1-0-pro-250528', prompt: 'A calm garden.', duration: 5 });
+  assert.equal('generate_audio' in legacy.extra_body, false);
+  const fast = await provider.videoBody({ model: 'dreamina-seedance-2-0-fast-260128', prompt: 'A calm garden.', duration: 10, generateAudio: false });
+  assert.equal(fast.extra_body.generate_audio, false); assert.equal(fast.seconds, '10');
+  await assert.rejects(provider.videoBody({ model: legacy.model, prompt: 'x', generateAudio: true }), /不支持生成视频声音/);
+  await assert.rejects(provider.videoBody({ model: legacy.model, prompt: 'x', duration: 8 }), /视频时长/);
+  await assert.rejects(provider.videoBody({ model: legacy.model, prompt: 'x', resolution: '4k' }), /分辨率/);
+});
+
+
+test('hosted confirmation quote uses the same legacy video profile as dispatch', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'drama-model-quote-')); const quotes: Array<Record<string, unknown>> = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    if (String(input).endsWith('/v1/models')) return Response.json({ data: [{ id: 'seedance-1-0-pro-250528' }] });
+    if (String(input).endsWith('/v1/videos/quote')) { quotes.push(JSON.parse(String(init?.body))); return Response.json({ hold: { status: 'held', credits: 10 } }); }
+    throw new Error('Unexpected generation before confirmation');
+  };
+  const host = createHostedApp({ root, origin, fetcher, verify: async token => credential(token) });
+  try {
+    const cookie = await signedIn(host.app, userA);
+    const created = await host.app.request('/api/projects', request(cookie, 'POST', { name: 'Quote fixture' }));
+    const { project } = await created.json(); const prefix = `/api/projects/${project.id}/canvases/${project.activeCanvasId}`;
+    const saved = await host.app.request(prefix, request(cookie, 'PUT', { nodes: [{ id: 'clip', type: 'video', position: { x: 0, y: 0 }, data: { nodeType: 'video', model: 'seedance-1-0-pro-250528', providerId: 'dispike', prompt: 'A calm garden.', mode: 'text-to-video', durationSec: 5, generateAudio: false, status: 'idle' } }], edges: [] }));
+    assert.equal(saved.status, 200, await saved.clone().text());
+    const quoted = await host.app.request('/api/dispike/quote', request(cookie, 'POST', { path: prefix + '/nodes/clip/run', body: {} }));
+    assert.equal(quoted.status, 200, await quoted.clone().text()); assert.equal(quotes.length, 1);
+    assert.equal(quotes[0].model, 'seedance-1-0-pro-250528');
+    assert.equal('generate_audio' in (quotes[0].extra_body as Record<string, unknown>), false);
+    assert.equal(quotes[0].seconds, '5');
   } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
 });

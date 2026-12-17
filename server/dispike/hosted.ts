@@ -186,7 +186,7 @@ export function createHostedApp(options: HostedOptions = {}) {
           const model = item.data.model ?? DEFAULTS[item.type];
           await runtime.provider.resolveModel(model, item.type, item.data.providerId);
           const requestBody = item.type === 'image' ? { model, n: 1, size: item.data.aspectRatio === '9:16' ? '1440x2560' : item.data.aspectRatio === '16:9' ? '2560x1440' : '2048x2048' } :
-            { model, seconds: String(item.data.durationSec ?? 5), extra_body: { ...(item.data.mode === 'text-to-video' ? { ratio: item.data.aspectRatio ?? '16:9' } : {}), resolution: item.data.resolution ?? '720p', generate_audio: item.data.generateAudio ?? true } };
+            await runtime.provider.videoBody({ model, prompt: '', mode: item.data.mode, duration: item.data.durationSec ?? 5, aspectRatio: item.data.aspectRatio, resolution: item.data.resolution, generateAudio: item.data.generateAudio });
           const quote = await (await runtime.provider.gateway.json(item.type === 'image' ? '/v1/images/quote' : '/v1/videos/quote', requestBody)).json();
           if (!['held', 'free'].includes(quote.hold?.status) || !Number.isSafeInteger(quote.hold?.credits) || quote.hold.credits < 0) throw new DispikeError('当前报价不可得，未提交生成。', 503);
           holds.push({ model, credits: quote.hold.credits / 100 });
