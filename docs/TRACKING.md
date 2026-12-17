@@ -353,7 +353,7 @@ OpenDesign TV 的默认站点标识为 `spmA=9`，配置见 [`shared/tracking-co
 ```bash
 npm run typecheck
 npm run lint:ui
-npm run build
+npm run build:test-local
 node --experimental-strip-types --test --test-reporter=spec tests/tracert-tracking.test.ts
 npm --prefix desktop run test:updates
 ```

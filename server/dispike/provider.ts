@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { ProviderService, type AudioGenerationRequest, type ImageGenerationRequest, type MediaGenerationResult, type ResolveModelContext, type TextGenerationRequest, type VideoGenerationRequest } from '../providers/store.ts';
 import type { ModelDescriptor, ModelModality, ProviderConfig } from '../../shared/types.ts';
 import { matchMedia, type MediaRequest } from '../providers/media-model.ts';
-import { DEFAULTS, dispikeCatalog } from './catalog.ts';
+import { DEFAULTS, dispikeCatalog, videoHasGeneratedAudio } from './catalog.ts';
 import { DispikeError, DispikeGateway } from './gateway.ts';
 
 export const DISP_PROVIDER: ProviderConfig = { id: 'dispike', name: 'Dispike', kind: 'openai-compatible', enabled: true, baseUrl: 'https://tokenhub.dispike.com/v1', hasApiKey: true, defaultTextModel: DEFAULTS.text, defaultImageModel: DEFAULTS.image, defaultVideoModel: DEFAULTS.video, defaultAudioModel: DEFAULTS.audio };
@@ -42,7 +42,7 @@ export class DispikeProvider extends ProviderService {
     if (!this.catalogAt || opts.refresh || Date.now() - this.catalogAt > 60_000) {
       const body = await (await this.gateway.request('/v1/models', { signal: opts.signal })).json();
       if (!Array.isArray(body.data)) throw new DispikeError('Dispike model catalog unavailable');
-      this.catalog = dispikeCatalog(new Set(body.data.map((m: { id?: string }) => m.id).filter((id: unknown): id is string => typeof id === 'string')));
+      this.catalog = dispikeCatalog(new Set(body.data.map((m: { id?: string }) => m.id).filter((id: unknown): id is string => typeof id === 'string')), body.data);
       this.catalogAt = Date.now();
     }
     const models = this.catalog.filter(m => (!opts.modality || m.modality === opts.modality) && (!opts.providerId || opts.providerId === 'dispike') && (!opts.query || `${m.id} ${m.name}`.toLowerCase().includes(opts.query.toLowerCase())));
@@ -97,11 +97,12 @@ export class DispikeProvider extends ProviderService {
     return { modelId, providerId: 'dispike', estimatedCostUsd: this.cost(response), outputs: [{ buffer, mimeType: mime, savedPath: saveToPath }] };
   }
   override async generateText(req: TextGenerationRequest) {
+    if (req.tools?.length || req.messages.some(message => message.tool_calls?.length || message.role === 'tool')) throw new DispikeError('云端 Agent 工具调用尚未就绪，未提交生成。', 503);
     const { model } = await this.resolveModel(req.model, 'text', req.providerId, req.signal);
     // Client media URLs and tool invocation are not passed through the text adapter.
     const messages = req.messages.map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : (() => { throw new DispikeError('请先将素材保存到项目，文本节点仅接受文本。', 400); })() }));
     await req.beforeDispatch?.();
-    const response = await this.gateway.json('/v1/chat/completions', { model: model.id, messages, stream: false, max_tokens: Math.min(req.maxTokens ?? 4096, 16_384), temperature: req.temperature, response_format: req.responseFormat }, req.signal);
+    const response = await this.gateway.json('/v1/chat/completions', { model: model.id, messages, stream: false, max_completion_tokens: Math.min(req.maxTokens ?? 4096, 16_384), temperature: req.temperature, response_format: req.responseFormat }, req.signal);
     const body = await response.json(); const content = body.choices?.[0]?.message?.content;
     if (typeof content !== 'string') throw new DispikeError('No text output returned; check usage before retrying');
     await req.onDelta?.(content);
@@ -136,8 +137,11 @@ export class DispikeProvider extends ProviderService {
     if (req.mode && !['text-to-video', 'image-to-video', 'text_to_video', 'image_to_video'].includes(req.mode)) throw new DispikeError('当前适配尚不支持此视频模式，未提交生成。', 400);
     const { model } = await this.resolveModel(req.model, 'video', req.requiredProviderId ?? req.providerId, req.signal);
     if (req.video || req.audio || req.lastImage || req.referenceImages?.length) throw new DispikeError('当前云端适配支持文生视频与单首帧图生视频。', 400);
-    if (![5, 10].includes(req.duration ?? 5)) throw new DispikeError('请选择 5 秒或 10 秒。', 400);
-    return { model: model.id, prompt: req.prompt, seconds: String(req.duration ?? 5), ...(req.image ? { input_reference: await this.asset(req.image) } : {}), extra_body: { ...(!req.image ? { ratio: req.aspectRatio ?? '16:9' } : {}), resolution: req.resolution ?? '720p', generate_audio: req.generateAudio ?? true } };
+    if (!model.capabilities?.durations?.includes(req.duration ?? 5)) throw new DispikeError('请选择模型支持的视频时长。', 400);
+    if (req.resolution && !model.capabilities?.resolutions?.includes(req.resolution)) throw new DispikeError('请选择模型支持的视频分辨率。', 400);
+    if (req.aspectRatio && !model.capabilities?.aspectRatios?.includes(req.aspectRatio)) throw new DispikeError('请选择模型支持的视频比例。', 400);
+    if (req.generateAudio === true && !videoHasGeneratedAudio(model.id)) throw new DispikeError('此模型不支持生成视频声音，请关闭视频声音。', 400);
+    return { model: model.id, prompt: req.prompt, seconds: String(req.duration ?? 5), ...(req.image ? { input_reference: await this.asset(req.image) } : {}), extra_body: { ...(!req.image ? { ratio: req.aspectRatio ?? '16:9' } : {}), resolution: req.resolution ?? '720p', ...(videoHasGeneratedAudio(model.id) ? { generate_audio: req.generateAudio ?? true } : {}) } };
   }
   override async generateVideo(req: VideoGenerationRequest) {
     const body = await this.videoBody(req);

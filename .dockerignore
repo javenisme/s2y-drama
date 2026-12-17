@@ -12,3 +12,5 @@ integrations
 tests
 *.log
 .env*
+
+web/dist-test-local/

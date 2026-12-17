@@ -25,7 +25,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
-const WEB_DIST_DIR = path.join(REPO_ROOT, 'web', 'dist');
+const WEB_DIST_DIR = path.join(REPO_ROOT, 'web', 'dist-test-local');
 function resolveChromeBinary(): string | null {
   const candidates = [
     process.env.CHROME_PATH,
