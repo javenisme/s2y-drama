@@ -4,29 +4,16 @@ import { App } from '../App';
 import { Button } from 'open-design-ui/button';
 import { useAppStore } from '../store/useAppStore';
 import './hosted.css';
+import { withChargeQuote } from './chargeDispatch';
 
 const ACCOUNT = 'https://dispike.com';
 import { HOSTED } from './environment';
 import { AccountContext, type Account } from './account';
 const directFetch = window.fetch.bind(window);
 
-/** Every paid cloud operation requires an explicit, one-use confirmation bound to its saved canvas revision. */
-export function installChargeConfirmation() {
-  if (!HOSTED) return;
-  window.fetch = async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : String(input), location.origin);
-    if (url.origin === location.origin && init?.method?.toUpperCase() === 'POST' && (url.pathname === '/api/dispike/director' || /\/(?:run|extract-entities)$/.test(url.pathname) || /\/prompt\/(?:optimize|translate)$/.test(url.pathname))) {
-      const body = typeof init.body === 'string' ? JSON.parse(init.body) : null;
-      const response = await directFetch('/api/dispike/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: url.pathname, body }) });
-      if (!response.ok) return response;
-      const quote = await response.json();
-      const reservation = quote.media_reservation_credits == null ? '' : `\n图片/视频预扣参考：${quote.media_reservation_credits} Credits\n`;
-      if (!window.confirm(`确认执行 ${quote.count} 项模型任务？\n${reservation}\n${quote.note}\n\n价格：${quote.pricing_url}\n账单：${quote.billing_url}`)) return new Response(JSON.stringify({ error: '已取消，未提交生成。' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
-      const headers = new Headers(init.headers); headers.set('x-dispike-confirmation', quote.token);
-      return directFetch(input, { ...init, headers });
-    }
-    return directFetch(input, init);
-  };
+/** Keep authoritative pricing/dispatch checks behind the existing Generate action. */
+export function installChargeDispatch() {
+  if (HOSTED) window.fetch = withChargeQuote(directFetch, location.origin);
 }
 
 export function HostedApp() {

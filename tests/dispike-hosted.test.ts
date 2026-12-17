@@ -315,3 +315,21 @@ test('hosted confirmation quote uses the same legacy video profile as dispatch',
     assert.equal(quotes[0].seconds, '5');
   } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('native preference persists only for an account-authorized text model', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'drama-pref-'));
+  const host = createHostedApp({ root, origin, fetcher: fakeFetch, verify: async token => credential(token) });
+  try {
+    const a = await signedIn(host.app, userA); const b = await signedIn(host.app, userB);
+    const saved = await host.app.request('/api/settings', request(a, 'PATCH', { defaultAgent: { agentId: 'opentv-native', modelId: 'byok:dispike:' + DEFAULTS.text } }));
+    assert.equal(saved.status, 200, await saved.clone().text());
+    assert.equal((await (await host.app.request('/api/settings', request(a))).json()).settings.defaultAgent.modelId, 'byok:dispike:' + DEFAULTS.text);
+    assert.notEqual((await (await host.app.request('/api/settings', request(b))).json()).settings.defaultAgent?.modelId, DEFAULTS.text);
+    for (const payload of [{ defaultAgent: { agentId: 'claude-code', modelId: 'byok:dispike:' + DEFAULTS.text } }, { defaultAgent: { agentId: 'opentv-native', command: 'sh' } }, { permissionMode: 'full-access' }, { defaultAgent: [] }, { defaultAgent: { agentId: 'opentv-native', modelId: 'byok:other:' + DEFAULTS.text } }, { defaultAgent: { agentId: 'opentv-native', modelId: 'byok:%ZZ:model' } }]) {
+      assert.notEqual((await host.app.request('/api/settings', request(a, 'PATCH', payload))).status, 200);
+    }
+    assert.equal((await host.app.request('/api/settings', request(a, 'PATCH', { defaultAgent: { agentId: 'opentv-native', modelId: 'not-in-account' } }))).status, 403);
+    assert.equal((await (await host.app.request('/api/settings', request(a))).json()).settings.defaultAgent.modelId, 'byok:dispike:' + DEFAULTS.text);
+    assert.equal((await host.app.request('/api/settings', request(a, 'PATCH', { defaultAgent: { agentId: 'opentv-native', modelId: 'default' } }))).status, 200);
+  } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
+});

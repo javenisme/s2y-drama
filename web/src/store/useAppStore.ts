@@ -2189,7 +2189,7 @@ function createAppStore(
     if (HOSTED && input.launchAgent) {
       if (!input.initialPrompt?.trim()) { get().pushToast('附件已保存，请补充故事描述后在导演面板继续。'); return project; }
       set({ agentDock: 'sidebar' });
-      const response = await apiFetch('/dispike/director', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: project.id, canvasId: targetCanvasId, prompt: input.initialPrompt }) });
+      const response = await apiFetch('/dispike/director', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: project.id, canvasId: targetCanvasId, prompt: input.initialPrompt, modelId: input.modelId }) });
       const result = await response.json();
       if (!response.ok) get().pushToast(result.error || '故事草稿未生成。', 'warning');
       await get().openCanvas(project.id, targetCanvasId);
