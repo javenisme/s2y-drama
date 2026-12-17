@@ -4453,3 +4453,16 @@ svg.otv-subtle {
   .otv-coming-soon-preview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .otv-coming-soon-ghost:nth-child(3) { display: none; }
 }
+
+/* A disclosure keeps every home destination reachable on narrow screens. */
+.otv-mobile-navigation-toggle { display: none; }
+@media (max-width: 720px) {
+  .otv-mobile-navigation-toggle { display: flex; flex-shrink: 0; margin: var(--od-space-6) var(--od-space-10); min-height: 44px; }
+  .otv-home-sidebar { display: none; }
+  .otv-home-sidebar[data-mobile-open="true"] { display: flex; flex-direction: column; align-items: stretch; width: 100%; box-sizing: border-box; max-height: 70dvh; min-height: 0; }
+  .otv-home-sidebar .otv-sidebar-scroll { flex-direction: column; align-items: stretch; overflow-x: hidden; overflow-y: auto; mask-image: none; -webkit-mask-image: none; padding-right: 0; }
+  .otv-home-sidebar .otv-sidebar-footer { flex-direction: column; align-items: stretch; }
+  .otv-home-sidebar .otv-nav-section-label, .otv-home-sidebar .otv-sidebar-divider, .otv-home-sidebar .otv-nav-item--member { display: flex; }
+  .otv-home-sidebar .otv-sidebar-account { width: 100%; }
+  .otv-home-sidebar .otv-nav-item { min-height: 44px; flex-shrink: 0; }
+}

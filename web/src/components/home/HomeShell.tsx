@@ -106,6 +106,7 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
   const pricingLabel = showWallet ? pricingLabels[locale] : t.app.memberCenter;
 
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const matchedTab = pathToHomeTab(location.pathname);
   const mainRef = useRef<HTMLElement>(null);
@@ -116,6 +117,7 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
   }, [matchedTab]);
 
   useEffect(() => {
+    setMobileNavOpen(false);
     syncHomeRoute(matchedTab ?? 'home');
   }, [matchedTab, syncHomeRoute]);
 
@@ -157,7 +159,19 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
   return (
     <div className="otv-home-shell" data-testid="home-shell">
       {!hostChrome && (
-      <aside className="otv-home-sidebar">
+      <>
+      <Button
+        type="button"
+        variant="secondary"
+        className="otv-mobile-navigation-toggle"
+        aria-expanded={mobileNavOpen}
+        aria-controls="home-navigation"
+        onClick={() => setMobileNavOpen(open => !open)}
+      >
+        {mobileNavOpen ? (isZh ? '关闭菜单' : 'Close menu') : (isZh ? '功能菜单' : 'Menu')}
+      </Button>
+      <aside id="home-navigation" aria-label={isZh ? '功能导航' : 'Main navigation'} className="otv-home-sidebar" data-mobile-open={mobileNavOpen}>
+
         <div className="otv-sidebar-scroll">
           {mainNav.map((item) => {
             const Icon = item.icon;
@@ -487,6 +501,7 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
           </Popover>
         </div>
       </aside>
+      </>
       )}
 
       <main
