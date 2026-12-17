@@ -1072,8 +1072,6 @@ export class ProviderService {
         delete nextConfig.uiPreferenceSources;
       }
       if (patch.defaultModels) nextConfig.explicitModelDefaults = recordModelChoices(prev.defaultModels, cfg.explicitModelDefaults, patch.defaultModels);
-      {
-      }
       return nextConfig;
     });
     return nextSettings ?? this.getUserSettings();

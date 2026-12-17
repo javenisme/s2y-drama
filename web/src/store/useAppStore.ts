@@ -1141,6 +1141,8 @@ interface StoreHost {
   locale: string;
 }
 
+// Project bundles include drafts, even when there is no rendered media to stitch.
+export const canOpenExport = (state: AppState) => Boolean(state.getActiveCanvas()?.nodes.length);
 export const showPricing = (state: AppState) => state.standalone
   ? state.runtimeConfig.featureFlags.pricingPageEnabled : state.billing.available;
 export const showAccountAction = (state: AppState) => state.accountStatus?.signedIn ? state.canLogout : state.canLogin;
@@ -4750,6 +4752,7 @@ function createAppStore(
         else if (!result.data.opened) get().pushToast(pricingUnavailable[get().locale], 'error');
       });
     } else if (kind === 'export') {
+      if (!canOpenExport(get())) return;
       set({ modal: { kind: 'export', tab: section === 'bundle' ? 'bundle' : 'video' } });
     } else if (kind === 'sculta-3d') {
       set({ modal: { kind: 'sculta-3d', initialAssetPath: section } });
