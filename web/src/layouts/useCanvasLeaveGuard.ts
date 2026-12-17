@@ -1,4 +1,5 @@
 import { use, useEffect } from 'react';
+import { getHost, nativeCanvasFlush } from '../host';
 import { useBlocker } from 'react-router';
 import type { canvasSaves } from '../store/canvasSaves';
 import { PortalContainer } from '../productRoot';
@@ -7,6 +8,7 @@ import { confirmCanvasLeave, useAppStore } from '../store/useAppStore';
 declare global {
   interface Window {
     flushCanvasSaves?: typeof canvasSaves.flushAll;
+    discardCanvasDrafts?: typeof canvasSaves.nativePageHide;
   }
 }
 
@@ -29,10 +31,14 @@ export function useCanvasLeaveGuard() {
   }, [blocker]);
 
   useEffect(() => {
-    if (!hosted) window.flushCanvasSaves = saves.flushAll;
+    const native = !hosted && getHost().available(nativeCanvasFlush);
+    if (!hosted) window.flushCanvasSaves = native ? saves.flushForNativeLeave : saves.flushAll;
+    // Page lifecycle events carry no confirmation of a native discard.
+    if (native) window.discardCanvasDrafts = saves.nativePageHide;
     window.addEventListener('beforeunload', saves.beforeUnload);
     return () => {
       if (!hosted) delete window.flushCanvasSaves;
+      if (native) delete window.discardCanvasDrafts;
       window.removeEventListener('beforeunload', saves.beforeUnload);
     };
   }, [hosted, saves]);

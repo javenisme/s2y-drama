@@ -1,7 +1,11 @@
-import { en } from './en';
-import { zh } from './zh';
+import { en as enBase } from './en';
+import { zh as zhBase } from './zh';
+import { enCanvasDraft, zhCanvasDraft } from './canvas-draft.ts';
 import type { Locale } from './locale';
 export type { Locale } from './locale';
+
+const en = { ...enBase, canvasDraft: enCanvasDraft };
+const zh = { ...zhBase, canvasDraft: zhCanvasDraft };
 export type TranslationDict = typeof zh;
 
 const ja = { ...en, app: { ...en.app,

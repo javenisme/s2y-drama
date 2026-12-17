@@ -16,6 +16,7 @@ import { BillingProvider } from '../components/billing/Billing';
 import { ProjectActionsProvider } from '../components/chrome/ProjectActions';
 import { ProjectTabBar } from '../components/chrome/ProjectTabBar';
 import { LazyBoundary } from '../components/common/RouteBoundary';
+import { CanvasDraftRecovery } from '../components/chrome/CanvasDraftRecovery';
 import { LazyModalHost } from '../components/modals/LazyModalHost';
 import { registerAppNavigate } from '../router/navigation';
 import { buildWorkspacePath, homeTabToPath, pathToHomeTab } from '../router/paths';
@@ -496,6 +497,7 @@ export function RootLayout() {
       </ProjectActionsProvider>
 
       <LazyModalHost />
+      {!hosted && <CanvasDraftRecovery />}
 
       {toasts.length > 0 && (
         <div

@@ -16,7 +16,9 @@ import type { Preferences } from './preferences';
 import { createUiPreferencesSync } from './uiPreferencesSync';
 import { createStore, useStore, type StoreApi } from 'zustand';
 import { hasConnectionContent, markConnectionChanges } from './canvasRegeneration';
-import { reconcileCanvas, rememberCanvasBase } from './reconcileCanvas';
+import { canvasPersistence } from './canvasPersistence';
+import { recoveryFields, type CanvasDraft, type DraftKey } from './canvasDrafts';
+import { rememberCanvasBase } from './canvasBase';
 import { canvasSaves as standaloneSaves, createCanvasSaves } from './canvasSaves';
 import {
   isSessionSnapshotStale,
@@ -184,6 +186,7 @@ export function normalizeSettingsSection(section?: string): SettingsSection {
 }
 
 export interface CanvasHistorySnapshot {
+  fields?: Pick<CanvasDocument, 'name' | 'viewport' | 'consistencyLock'>;
   nodes: CanvasNode[];
   edges: CanvasEdge[];
 }
@@ -751,6 +754,7 @@ export function confirmCanvasLeave() {
 export interface AppState {
   canvasSaves: ReturnType<typeof createCanvasSaves>;
   confirmCanvasLeave: () => Promise<boolean>;
+  restoreCanvasDraft: (key: DraftKey, draft: CanvasDraft, expected: CanvasDocument) => boolean;
   uiEvents: EventTarget;
   preferences: Preferences;
   theme: ThemeMode;
@@ -1269,7 +1273,6 @@ function createAppStore(
   // Link an immutable local edit only to its own PUT response. A server conflict
   // may be recoverable for editing but must not silently retarget a pending turn.
   const acknowledged = new WeakMap<CanvasDocument, CanvasDocument>();
-  const rebased = new WeakMap<CanvasDocument, CanvasDocument>();
 
   const { hasUnsavedChanges } = canvasSaves;
   let pendingAccountChange: Promise<unknown> | undefined;
@@ -1288,45 +1291,13 @@ function createAppStore(
 
   let leaving: Promise<boolean> | undefined;
   function confirmCanvasLeave() {
-    return leaving ??= canvasSaves.canLeave(() => {
-      if (signal.aborted) return false;
-      const state = store.getState();
-      const discard = window.confirm(state.locale === 'zh-CN'
-        ? '画布保存失败。确定放弃未保存的更改并离开吗？选择取消可留在此处重试。'
-        : 'Canvas save failed. Discard unsaved changes and leave? Cancel to stay and retry.');
-      if (!discard) return false;
-
-      // Closing another project tab can reactivate this one directly from cache.
-      // Clear the undo history immediately, but evict the active snapshot only on departure.
-      const { activeProjectId, activeCanvasId } = state;
-      const canvases = { ...state.canvases };
-      const historyPast = { ...state.historyPast };
-      const historyFuture = { ...state.historyFuture };
-      for (const key of Object.keys(canvases)) {
-        if (!hasUnsavedChanges(key)) continue;
-        if (activeProjectId && activeCanvasId && key === canvasKey(activeProjectId, activeCanvasId)) {
-          // Creating/linking the next workspace can fail. Keep the editor mounted
-          // until a reload replaces this snapshot or navigation actually commits.
-          const discarded = canvases[key];
-          const unsubscribe = store.subscribe(next => {
-            if (next.canvases[key] !== discarded) {
-              unsubscribe();
-            } else if (next.route !== 'workspace' || next.activeProjectId !== activeProjectId || next.activeCanvasId !== activeCanvasId) {
-              unsubscribe();
-              const remaining = { ...next.canvases };
-              delete remaining[key];
-              store.setState({ canvases: remaining });
-            }
-          });
-          queueMicrotask(() => refreshRemoteCanvas(activeProjectId, activeCanvasId, true));
-        } else {
-          delete canvases[key];
-        }
-        delete historyPast[key];
-        delete historyFuture[key];
-      }
-      store.setState({ canvases, historyPast, historyFuture, canUndo: false, canRedo: false });
-      return true;
+    let discard: (keys: string[]) => void;
+    return leaving ??= canvasSaves.canLeave(async () => {
+      const { discardCanvas, confirmCanvasDiscard } = await import('./discardCanvas');
+      discard = keys => discardCanvas(store, keys, canvasKey, refreshRemoteCanvas);
+      return () => !signal.aborted && confirmCanvasDiscard(store);
+    }, keys => {
+      discard(keys);
     }).finally(() => { leaving = undefined; });
   }
 
@@ -1357,6 +1328,7 @@ function createAppStore(
     if (hasUnsavedChanges(key)) return deferRefresh(projectId, canvasId, canvas.revision);
     const current = store.getState().canvases[key];
     if (current && canvas.updatedAt < current.updatedAt) return;
+    rememberCanvasBase(undefined, canvas);
     store.setState(state => ({ canvases: { ...state.canvases, [key]: canvas } }));
     const active = store.getState();
     if (active.activeProjectId === projectId && active.activeCanvasId === canvasId) {
@@ -1371,8 +1343,10 @@ function createAppStore(
     const original = store.getState().canvases[key];
     void api.getCanvas(projectId, canvasId).then(canvas => {
       if (store.getState().canvases[key] === original && !hasUnsavedChanges(key)) {
-        if (discard) store.setState(state => ({ canvases: { ...state.canvases, [key]: canvas } }));
-        else applyRemoteCanvas(projectId, canvasId, canvas);
+        if (discard) {
+          rememberCanvasBase(undefined, canvas);
+          store.setState(state => ({ canvases: { ...state.canvases, [key]: canvas } }));
+        } else applyRemoteCanvas(projectId, canvasId, canvas);
       }
     }).catch(() => {});
   }
@@ -2062,6 +2036,7 @@ function createAppStore(
 
       set((state) => {
         const key = canvasKey(projectId, targetCanvasId);
+        if (canvasMap[key]) rememberCanvasBase(undefined, canvasMap[key]);
         return {
           route: 'workspace',
           projects: state.projects.some((p) => p.id === project.id)
@@ -2313,6 +2288,7 @@ function createAppStore(
       }
       set((state) => {
         const key = canvasKey(projectId, canvasId);
+        rememberCanvasBase(undefined, canvas);
         return {
           route: 'workspace',
           activeProjectId: projectId,
@@ -2493,6 +2469,7 @@ function createAppStore(
     const prev = past[past.length - 1];
     const nextPast = past.slice(0, -1);
     const currentSnap: CanvasHistorySnapshot = structuredClone({
+      fields: prev.fields && recoveryFields(current),
       nodes: current.nodes,
       edges: current.edges,
     });
@@ -2508,6 +2485,7 @@ function createAppStore(
           ...state.canvases,
           [key]: {
             ...current,
+            ...(prev.fields && recoveryFields(prev.fields)),
             nodes: restoredNodes,
             edges: structuredClone(prev.edges),
             updatedAt: new Date().toISOString(),
@@ -2536,6 +2514,7 @@ function createAppStore(
     const next = future[0];
     const nextFuture = future.slice(1);
     const currentSnap: CanvasHistorySnapshot = structuredClone({
+      fields: next.fields && recoveryFields(current),
       nodes: current.nodes,
       edges: current.edges,
     });
@@ -2551,6 +2530,7 @@ function createAppStore(
           ...state.canvases,
           [key]: {
             ...current,
+            ...(next.fields && recoveryFields(next.fields)),
             nodes: restoredNodes,
             edges: structuredClone(next.edges),
             updatedAt: new Date().toISOString(),
@@ -3374,53 +3354,7 @@ function createAppStore(
     void get().saveCanvas(projectId, canvasId, true);
   },
 
-  saveActiveCanvas: async (immediate = false) => {
-    const { activeProjectId, activeCanvasId } = get();
-    if (activeProjectId && activeCanvasId) await get().saveCanvas(activeProjectId, activeCanvasId, immediate);
-  },
-
-  saveCanvas: async (activeProjectId, activeCanvasId, immediate = false) => {
-    const key = canvasKey(activeProjectId, activeCanvasId);
-    const doc = get().canvases[key];
-    if (signal.aborted || !doc || deletingCanvases.has(key)) return;
-    let queued = doc;
-    canvasSaves.enqueue(key, async () => {
-      // An earlier PUT may have advanced the revision since enqueue. Read
-      // the latest snapshot only when this write reaches the head of the queue.
-      let sent = get().canvases[key];
-      // Never replay a failed write against a reloaded or replaced document.
-      if (sent !== queued && rebased.get(queued) !== sent) return;
-      queued = sent;
-      let saved: CanvasDocument;
-      try {
-        saved = await api.saveCanvas(activeProjectId, sent, clientSaveId);
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.status !== 409 || !sent.revision) throw error;
-        const latest = await api.getCanvas(activeProjectId, activeCanvasId, AbortSignal.timeout(6000));
-        const current = get().canvases[key];
-        const merged = reconcileCanvas(current, latest);
-        rebased.set(current, merged);
-        set(state => ({ canvases: { ...state.canvases, [key]: merged } }));
-        // A newer queued write owns the merged snapshot. Otherwise retry once
-        // immediately, leaving further conflicts to the bounded backoff.
-        if (current !== sent) throw error;
-        queued = sent = merged;
-        saved = await api.saveCanvas(activeProjectId, sent, clientSaveId);
-      }
-      set(state => {
-        const current = state.canvases[key];
-        if (current === sent) {
-          if (queued === doc) acknowledged.set(doc, saved);
-          return { canvases: { ...state.canvases, [key]: saved } };
-        }
-        if (!current || saved === sent) return state;
-        const next = reconcileCanvas(current, saved, sent);
-        rebased.set(current, next);
-        return { canvases: { ...state.canvases, [key]: next } };
-      });
-    });
-    if (immediate) await canvasSaves.flush(key);
-  },
+  ...canvasPersistence({ get, set, signal, canvasSaves, clientSaveId, deletingCanvases, acknowledged, hosted: Boolean(host), canvasKey }),
 
   runNode: async (nodeId, overrides) => {
     const { activeProjectId, activeCanvasId } = get();
