@@ -10,7 +10,7 @@ export function DispikeDirectorPanel() {
     if (!projectId || !canvasId || !prompt.trim()) return;
     setBusy(true); setResult('');
     try {
-      const response = await fetch('/api/dispike/director', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId, canvasId, prompt }) });
+      const response = await fetch('/api/dispike/director', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId, canvasId, prompt, modelId: useAppStore.getState().lastAgentSelection?.modelId }) });
       const body = await response.json(); if (!response.ok) throw new Error(body.error ?? '创作请求未完成，请先检查账单再重试。');
       setResult(`${body.note}\n\n${body.script}`);
       if (body.saved) await openCanvas(projectId, canvasId);

@@ -5,14 +5,14 @@ import 'open-design-ui/styles.css';
 import './styles/tokens.css';
 import './styles/global.css';
 import './components/billing/billing.css';
-import { HostedApp, installChargeConfirmation } from './dispike/HostedApp';
+import { HostedApp, installChargeDispatch } from './dispike/HostedApp';
 import { getHost } from './host';
 import { initializeStore, useAppStore } from './store/useAppStore';
 import { localPreferences } from './store/preferences';
 import { installVitePreloadErrorHandler } from './utils/lazyWithRetry';
 import { installGlobalClientDiagnostics } from './diagnostics/clientDiagnostics';
 
-installChargeConfirmation();
+installChargeDispatch();
 installVitePreloadErrorHandler();
 installGlobalClientDiagnostics();
 initializeStore(localPreferences());
