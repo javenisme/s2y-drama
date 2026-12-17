@@ -269,7 +269,7 @@ test('model refresh follows account permission changes and forwards a newly avai
   const models = await provider.listModelsWithWarnings({ refresh: true });
   assert.deepEqual(models.models.map(model => model.id), ['gpt-6.2-sol']);
   const result = await provider.generateText({ model: 'gpt-6.2-sol', messages: [{ role: 'user', content: 'Write a scene.' }], maxTokens: 64 });
-  assert.equal(result.content, 'A new scene.'); assert.equal(paid[0].model, 'gpt-6.2-sol');
+  assert.equal(result.content, 'A new scene.'); assert.equal(paid[0].model, 'gpt-6.2-sol'); assert.equal(paid[0].max_completion_tokens, 64); assert.equal('max_tokens' in paid[0], false);
   allowed = false; await provider.listModelsWithWarnings({ refresh: true });
   await assert.rejects(provider.generateText({ model: 'gpt-6.2-sol', messages: [{ role: 'user', content: 'Do not submit.' }] }), /当前账户不支持/);
   assert.equal(paid.length, 1);

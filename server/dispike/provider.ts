@@ -102,7 +102,7 @@ export class DispikeProvider extends ProviderService {
     // Client media URLs and tool invocation are not passed through the text adapter.
     const messages = req.messages.map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : (() => { throw new DispikeError('请先将素材保存到项目，文本节点仅接受文本。', 400); })() }));
     await req.beforeDispatch?.();
-    const response = await this.gateway.json('/v1/chat/completions', { model: model.id, messages, stream: false, max_tokens: Math.min(req.maxTokens ?? 4096, 16_384), temperature: req.temperature, response_format: req.responseFormat }, req.signal);
+    const response = await this.gateway.json('/v1/chat/completions', { model: model.id, messages, stream: false, max_completion_tokens: Math.min(req.maxTokens ?? 4096, 16_384), temperature: req.temperature, response_format: req.responseFormat }, req.signal);
     const body = await response.json(); const content = body.choices?.[0]?.message?.content;
     if (typeof content !== 'string') throw new DispikeError('No text output returned; check usage before retrying');
     await req.onDelta?.(content);

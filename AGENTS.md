@@ -16,7 +16,7 @@ Repository guidance for coding agents working in `nexu-io/opendesign-tv`.
   npm run typecheck
   npm run lint:ui
   npm run build
-  node --experimental-strip-types --test tests/tracert-tracking.test.ts tests/router-spa.test.ts tests/unit.test.ts tests/mcp-agent.test.ts
+  npm run test:core
   ```
 
 ## Tracert Tracking & Analytics
@@ -43,3 +43,7 @@ When adding, modifying, or reviewing any analytics / telemetry event in OpenDesi
 4. **Preserve fail-closed & test isolation.** Unconfigured `spmA`, `OPENTV_TELEMETRY=0`, `DO_NOT_TRACK=1`, corrupt `config.json`, failed `/api/settings` bootstrap, CI, and `node --test` child processes must never send network requests or write `tracking-identity.json` / `localStorage` / `sessionStorage` UTM keys. Never send test traffic to `prod`; test against a local mock collector in `tests/tracert-tracking.test.ts` or run manual checks with `OPENTV_TRACERT_ENV=test`.
 5. **Use shared UTM & outbound conversion helpers.** Never hand-build raw `open-design.ai` / `go.open-design.ai` CTA URLs in `web/src` — always use `AttributedOutboundLink` or `buildOpenDesignOutboundUrl` with a whitelisted `OpenTvHookId` so `od_entry_id` joins with `element_clicked.entry_id` and degrades cleanly on opt-out/DNT. Never overwrite an existing `first_touch` `utm_source` in `tracking-identity.json` on ordinary startup.
 6. **Register UI events in `shared/tracking-registry.ts` and update docs/tests in the same PR.** Every new `element_clicked` or `element_viewed` `(area, element)` pair MUST be declared in [`shared/tracking-registry.ts`](shared/tracking-registry.ts) with an explicit `tier` (`core` / `navigation` / `utility`) and grouped under bounded `option_value` where appropriate. Whenever you add or change an event, `area`/`element`, `hook_id`, or property, update [`docs/TRACKING.md`](docs/TRACKING.md) and add/update assertions in [`tests/tracert-tracking.test.ts`](tests/tracert-tracking.test.ts).
+
+## Fork edition test builds
+
+`npm run build` and Docker build the hosted edition. `npm run test:core` builds a separate local-edition fixture at `web/dist-test-local` for upstream local-server UI tests and also runs hosted account isolation tests. Never disable hosted authentication in the production build to satisfy local UI fixtures.
