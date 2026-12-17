@@ -4457,7 +4457,7 @@ svg.otv-subtle {
 /* Mobile navigation drawer. */
 .otv-mobile-navigation-toggle, .otv-mobile-navigation-close, .otv-mobile-navigation-backdrop { display: none; }
 @media (max-width: 720px) {
-  .otv-mobile-navigation-toggle { display: flex; flex-shrink: 0; margin: var(--od-space-6) var(--od-space-10); min-height: 44px; }
+  .otv-mobile-navigation-toggle { display: flex; width: 44px; padding: 0; align-self: flex-start; flex-shrink: 0; margin: var(--od-space-6) var(--od-space-10); min-height: 44px; }
   .otv-mobile-navigation-backdrop { display: block; position: fixed; inset: 0; z-index: 1000; border: 0; background: rgb(0 0 0 / 48%); }
   .otv-mobile-navigation-close { display: flex; min-height: 44px; flex-shrink: 0; }
   .otv-home-sidebar { display: none; }

@@ -1,3 +1,4 @@
+import RiSideBarLine from 'open-design-ui/icons/side-bar-line';
 import { useDispikeAccount } from '../../dispike/account';
 import { HOSTED } from '../../dispike/environment';
 import { PortalContainer } from '../../productRoot';
@@ -192,11 +193,13 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
         variant="secondary"
         ref={menuButtonRef}
         className="otv-mobile-navigation-toggle"
+        aria-label={isZh ? '打开功能菜单' : 'Open navigation'}
+        title={isZh ? '打开功能菜单' : 'Open navigation'}
         aria-expanded={mobileNavOpen}
         aria-controls="home-navigation"
         onClick={() => setMobileNavOpen(open => !open)}
       >
-        {mobileNavOpen ? (isZh ? '关闭菜单' : 'Close menu') : (isZh ? '功能菜单' : 'Menu')}
+        <RiSideBarLine size={20} aria-hidden="true" />
       </Button>
       {mobileNavOpen && <button type="button" className="otv-mobile-navigation-backdrop" aria-label={isZh ? '关闭菜单' : 'Close menu'} onClick={() => setMobileNavOpen(false)} />}
       <aside ref={navRef} onClick={event => { if ((event.target as Element).closest('a[href]')) setMobileNavOpen(false); }} role={mobileNavOpen ? 'dialog' : undefined} aria-modal={mobileNavOpen || undefined} id="home-navigation" aria-label={isZh ? '功能导航' : 'Main navigation'} className="otv-home-sidebar" data-mobile-open={mobileNavOpen}>
