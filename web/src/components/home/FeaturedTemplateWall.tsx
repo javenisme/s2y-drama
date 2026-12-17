@@ -514,7 +514,6 @@ export function FeaturedTemplateWall({
         onSelect={(next) => setPreviewId(next.id)}
         onSelectCategory={(nextCat) => setCategory(nextCat)}
         onRemix={(target) => void onOpenCanvas(target, 'detail_modal')}
-        onOpenCanvas={(target) => void onOpenCanvas(target, 'detail_modal')}
       />
     </section>
   );
