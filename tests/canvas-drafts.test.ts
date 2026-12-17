@@ -229,3 +229,18 @@ test('desktop backup warns on missing acknowledgement, retries the latest edit a
   await completion;
   assert.equal(done, true);
 });
+
+test('saved draft comparison ignores only write metadata and object key order', async t => {
+  const vite = await createTestViteModuleLoader(t);
+  const { draftAlreadySaved } = await vite.ssrLoadModule('/src/store/canvasDrafts.ts');
+  const a = { id: 'a', type: 'text', position: { x: 1, y: 2 }, data: { label: 'A', revision: 'local' } };
+  const b = { ...a, id: 'b' };
+  const draft = { ...doc, nodes: [a, b], viewport: { x: 1, y: 2, zoom: 1 } };
+  const saved = { ...draft, revision: 'r2', updatedAt: 'later', nodes: [{ ...a, position: { y: 2, x: 1 } }, b] };
+  assert.equal(draftAlreadySaved(draft, saved), true);
+  for (const change of [
+    { projectId: 'other' }, { id: 'other' }, { createdAt: 'replaced' }, { name: 'changed' },
+    { viewport: { ...draft.viewport, zoom: 2 } }, { consistencyLock: {} }, { nodes: [b, a] },
+    { nodes: [{ ...a, data: { ...a.data, revision: 'changed' } }, b] }, { edges: [{ id: 'e', source: 'a', target: 'b' }] },
+  ]) assert.equal(draftAlreadySaved(draft, { ...draft, ...change }), false);
+});

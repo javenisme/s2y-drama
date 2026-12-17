@@ -3,9 +3,10 @@ import '../common/confirm-dialog.css';
 import { Button } from 'open-design-ui/button';
 import { use, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { api } from '../../api/client';
 import { PortalContainer } from '../../productRoot';
 import { buildWorkspacePath } from '../../router/paths';
-import { availableDrafts, claimDraft, draftMatches, draftScope, readDraft, discardOrphan, type CanvasDraft, type DraftKey } from '../../store/canvasDrafts';
+import { availableDrafts, claimDraft, draftAlreadySaved, draftMatches, draftScope, readDraft, discardOrphan, type CanvasDraft, type DraftKey } from '../../store/canvasDrafts';
 import { useAppStore } from '../../store/useAppStore';
 import { useI18n } from '../../store/useI18n';
 
@@ -30,24 +31,38 @@ export function CanvasDraftRecovery() {
   useEffect(() => {
     setOffer(undefined);
     if (!scope || !eligible) return;
-    let cancelled = false;
+    const lookup = new AbortController();
     async function findDraft(account: string) {
       for (const key of await availableDrafts(account)) {
-        if (cancelled) return;
+        if (lookup.signal.aborted) return;
         if (!home && (key[2] !== projectId || key[3] !== canvasId)) continue;
         const project = projects.find(p => p.id === key[2] && p.rootDir === key[1]);
         if (!project?.canvases.some(c => c.id === key[3])) continue;
         const draft = await readDraft(key);
-        if (!draft || cancelled) continue;
+        if (!draft || lookup.signal.aborted) continue;
+        // The open canvas may already contain new, unsaved edits. Compare
+        // against disk on both routes.
+        // fail-open: when offline the user must still be able to recover the draft.
+        const saved = await api.getCanvas(key[2], key[3], lookup.signal).catch(() => undefined);
+        if (lookup.signal.aborted) return;
+        if (saved && draftAlreadySaved(draft.canvas, saved)) {
+          try {
+            await discardOrphan(key);
+          } catch {
+            // fail-open: leave a busy or undeletable slot for a later scan.
+            // Other drafts may still contain unsaved edits.
+          }
+          continue;
+        }
         setOffer({ key, draft });
         return;
       }
     }
     void findDraft(scope).catch(() => {
       // fail-open: the save path warns once if local storage is unavailable.
-      if (!cancelled) setOffer(undefined);
+      if (!lookup.signal.aborted) setOffer(undefined);
     });
-    return () => { cancelled = true; };
+    return () => lookup.abort();
   }, [scope, eligible, home, projects, projectId, canvasId]);
 
   const project = projects.find(p => p.id === offer?.key[2]);

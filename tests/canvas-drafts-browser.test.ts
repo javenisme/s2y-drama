@@ -365,3 +365,65 @@ for (const action of ['restore', 'discard']) {
     await page.waitForSelector(button, { hidden: true });
   });
 }
+
+for (const location of ['home', 'canvas', 'contended']) {
+  const contended = location === 'contended';
+  test(contended ? 'recovery continues when another tab locks the saved draft' :
+    'recovery retires only the already saved draft on ' + location, async t => {
+    const fixture = await fixtureForDraft(t);
+    if (!fixture) return;
+    const { open, route, selector, project, canvas, store } = fixture;
+    const first = await open(route);
+    await first.waitForSelector(selector);
+    const saved = await store.getCanvas(project.id, canvas.id);
+    await first.waitForFunction(async () => (await indexedDB.databases()).some(db => db.name === 'opentv-canvas-drafts'));
+    await first.evaluate(async (root, doc) => {
+      const db = await new Promise<IDBDatabase>(resolve => {
+        const req = indexedDB.open('opentv-canvas-drafts');
+        req.onsuccess = () => resolve(req.result);
+      });
+      const tx = db.transaction('drafts', 'readwrite');
+      const drafts = tx.objectStore('drafts');
+      const now = Date.now();
+      for (const [writer, name] of [['lost-ack', doc.name], ['unsaved', 'Unsent scene']]) {
+        const canvas = { ...doc, name, revision: 'previous', updatedAt: '2025-01-01' };
+        const payload = JSON.stringify({ canvas, past: [], future: [] });
+        drafts.put({ payload, savedAt: writer === 'lost-ack' ? now : now - 1 }, ['local', root, doc.projectId, doc.id, writer]);
+      }
+      await new Promise<void>(resolve => { tx.oncomplete = () => resolve(); });
+      db.close();
+    }, project.rootDir, saved);
+    // Take the writer lock after the scan's snapshot, before discardOrphan
+    // can acquire it. The real ifAvailable request must see a busy lock.
+    if (contended) await first.evaluateOnNewDocument(() => {
+      const query = navigator.locks.query.bind(navigator.locks);
+      navigator.locks.query = async () => {
+        navigator.locks.query = query;
+        const snapshot = await query();
+        await new Promise<void>(resolve => {
+          void navigator.locks.request('opentv-canvas:lost-ack', () => {
+            resolve();
+            return new Promise<void>(() => {});
+          });
+        });
+        return snapshot;
+      };
+    });
+    if (contended) await first.reload({ waitUntil: 'domcontentloaded' });
+    else await first.close();
+    const page = contended ? first : await open(location === 'home' ? '/' : route);
+    await page.waitForSelector(location === 'home' ? '[data-testid="canvas-draft-open"]' : '[data-testid="canvas-draft-restore"]');
+    assert.match(await page.$eval('.otv-confirm-body strong', el => el.textContent), /Unsent scene/);
+    const writers = await page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>(resolve => {
+        const req = indexedDB.open('opentv-canvas-drafts');
+        req.onsuccess = () => resolve(req.result);
+      });
+      const keys = db.transaction('drafts').objectStore('drafts').getAllKeys();
+      db.close();
+      return new Promise<string[]>(resolve => { keys.onsuccess = () => resolve((keys.result as string[][]).map(key => key[4])); });
+    });
+    assert.deepEqual(writers, contended ? ['lost-ack', 'unsaved'] : ['unsaved']);
+    assert.deepEqual(await store.getCanvas(project.id, canvas.id), saved);
+  });
+}

@@ -26,6 +26,22 @@ export function draftMatches(key: DraftKey, scope: string | undefined, root: str
   return key[0] === scope && key[1] === root && key[2] === doc.projectId && key[3] === doc.id;
 }
 
+// Both documents came from JSON. Object member order can change on save,
+// but array order (including the stacking order of nodes) is significant.
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key =>
+    Object.hasOwn(b, key) && sameJson(Reflect.get(a, key), Reflect.get(b, key)));
+}
+
+// A PUT can commit before its ACK reaches the renderer. Only the server's
+// write metadata may differ. In particular, revision alone omits viewport.
+export function draftAlreadySaved(draft: CanvasDocument, saved: CanvasDocument) {
+  return sameJson({ ...draft, revision: saved.revision, updatedAt: saved.updatedAt }, saved);
+}
+
 const historyDepth = 5;
 const snapshots = new WeakMap<CanvasHistorySnapshot, string>();
 
