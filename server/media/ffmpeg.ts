@@ -1567,6 +1567,8 @@ export async function renderStillKenBurnsClip(
     'format=yuv420p',
   ].join(',');
 
+  const encoderArgs = await videoEncoderArgs(ffmpeg, width, height, fps);
+
   try {
     await runFfmpeg(ffmpeg, [
       '-y',
@@ -1588,12 +1590,7 @@ export async function renderStillKenBurnsClip(
       '0:v:0',
       '-map',
       '1:a:0',
-      '-c:v',
-      'libx264',
-      '-preset',
-      'fast',
-      '-crf',
-      '20',
+      ...encoderArgs,
       '-pix_fmt',
       'yuv420p',
       '-c:a',
@@ -1633,12 +1630,7 @@ export async function renderStillKenBurnsClip(
       '0:v:0',
       '-map',
       '1:a:0',
-      '-c:v',
-      'libx264',
-      '-preset',
-      'fast',
-      '-crf',
-      '20',
+      ...encoderArgs,
       '-pix_fmt',
       'yuv420p',
       '-c:a',

@@ -46,10 +46,13 @@ const planTools = new Set([
   'opentv_doctor', 'opentv_list_canvases', 'opentv_get_canvas', 'opentv_get_node',
   'opentv_list_models', 'opentv_list_assets', 'opentv_inspect_media', 'opentv_list_templates',
   'opentv_get_job', 'opentv_list_jobs', 'opentv_read_tool_result', 'opentv_local_h3_status',
+  'opentv_interactive_list', 'opentv_interactive_get', 'opentv_interactive_validate',
+  'opentv_interactive_simulate',
 ]);
 const blockedCanvasTools = new Set([
   'opentv_run_node', 'opentv_run_workflow', 'opentv_stitch_video', 'opentv_cancel_job',
   'opentv_export_project', 'opentv_build_3d_sculta', 'opentv_render_3d_views', 'opentv_extract_entities',
+  'opentv_interactive_export',
 ]);
 
 function modeAllows(mode: OpenTvToolContext['mode'], name: string, input?: Record<string, unknown>): boolean {

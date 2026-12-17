@@ -55,6 +55,7 @@ export const zh = {
     tagline: '本地优先 · Agent 原生无限画布 AI 视频与短剧工作室',
     home: '创作',
     adaptDrama: '短剧改编',
+    interactiveFilm: '互动影游',
     backToCreate: '返回创作页',
     projects: '项目',
     assets: '资产',

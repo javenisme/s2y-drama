@@ -55,6 +55,7 @@ export const en = {
     tagline: 'Local-First · Agent-Native Infinite-Canvas AI Video & Short Drama Studio',
     home: 'Create',
     adaptDrama: 'Drama Adapt',
+    interactiveFilm: 'Interactive Film',
     backToCreate: 'Back to Create',
     projects: 'Projects',
     assets: 'Assets',

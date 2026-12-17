@@ -15,9 +15,13 @@ declare global {
 export function useCanvasLeaveGuard() {
   const hosted = Boolean(use(PortalContainer));
   const saves = useAppStore(state => state.canvasSaves);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    currentLocation.pathname !== nextLocation.pathname && saves.hasUnsavedChanges(),
-  );
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (!saves.hasUnsavedChanges()) return false;
+    if (currentLocation.pathname !== nextLocation.pathname) return true;
+    const currentStory = new URLSearchParams(currentLocation.search).get('story');
+    const nextStory = new URLSearchParams(nextLocation.search).get('story');
+    return currentStory !== nextStory;
+  });
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
