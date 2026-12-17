@@ -151,6 +151,12 @@ export const VideoNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     }
   }, [videoUrl, fileDuration, syncNaturalDimensions, videoRef]);
 
+  const onLoadedMetadata = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+    syncNaturalDimensions(e.currentTarget, videoUrl);
+    const d = e.currentTarget.duration;
+    if (Number.isFinite(d) && d > 0) setDuration(d);
+  };
+
   const activeNatural = naturalDims?.url === videoUrl ? naturalDims : null;
   const { width, cssAspect, mediaWidth, mediaHeight } = videoUrl
     ? resolveMediaStageLayout({
@@ -258,15 +264,12 @@ export const VideoNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               muted={muted}
               playsInline
               loop
-              onLoadedMetadata={(e) => {
-                syncNaturalDimensions(e.currentTarget, videoUrl);
-                const d = e.currentTarget.duration;
-                if (Number.isFinite(d) && d > 0) setDuration(d);
-              }}
+              onLoadedMetadata={onLoadedMetadata}
               onClick={togglePlay}
             />
           ) : (
-            <MediaThumbnail src={videoUrl} kind="video" onClick={togglePlay} />
+            // RecoverableMedia starts its timeout when this node mounts.
+            <MediaThumbnail src={videoUrl} kind="video" loading="eager" onLoadedMetadata={onLoadedMetadata} onClick={togglePlay} />
           )}
 
           {/* LibTV-style overlaid minimal transport bar */}
