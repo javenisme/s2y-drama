@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, mkdir, writeFile, realpath } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHostedApp, allowedHostedRoute, safeHostedBody } from '../server/dispike/hosted.ts';
@@ -332,4 +332,23 @@ test('native preference persists only for an account-authorized text model', asy
     assert.equal((await (await host.app.request('/api/settings', request(a))).json()).settings.defaultAgent.modelId, 'byok:dispike:' + DEFAULTS.text);
     assert.equal((await host.app.request('/api/settings', request(a, 'PATCH', { defaultAgent: { agentId: 'opentv-native', modelId: 'default' } }))).status, 200);
   } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('single first-frame video ignores only the identical workflow reference, never additional media', async () => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'drama-first-frame-')));
+  const image = path.join(root, 'frame.png'); await writeFile(image, Buffer.from('first-frame-fixture'));
+  let quotes = 0;
+  const provider = new DispikeProvider(path.join(root, 'config.json'), root, new DispikeGateway(credential(), async (input, init) => {
+    if (String(input).endsWith('/v1/models')) return fakeFetch(input, init);
+    quotes++; throw new Error('No extra media may reach a quote or generation');
+  }));
+  const req = { model: DEFAULTS.video, prompt: 'Move gently', mode: 'image-to-video', image, referenceImages: [image], duration: 5, generateAudio: false };
+  try {
+    const body = await provider.videoBody(req); assert.equal(typeof body.input_reference, 'string'); assert.ok(body.input_reference?.startsWith('data:image/png;base64,'));
+    assert.equal('referenceImages' in body, false);
+    for (const extra of [{ referenceImages: [image, path.join(root, 'other.png')] }, { lastImage: image }, { video: image }, { audio: image }]) {
+      await assert.rejects(provider.generateVideo({ ...req, ...extra }), /当前云端适配支持/);
+    }
+    assert.equal(quotes, 0);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

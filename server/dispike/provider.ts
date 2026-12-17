@@ -136,7 +136,9 @@ export class DispikeProvider extends ProviderService {
   async videoBody(req: VideoGenerationRequest) {
     if (req.mode && !['text-to-video', 'image-to-video', 'text_to_video', 'image_to_video'].includes(req.mode)) throw new DispikeError('当前适配尚不支持此视频模式，未提交生成。', 400);
     const { model } = await this.resolveModel(req.model, 'video', req.requiredProviderId ?? req.providerId, req.signal);
-    if (req.video || req.audio || req.lastImage || req.referenceImages?.length) throw new DispikeError('当前云端适配支持文生视频与单首帧图生视频。', 400);
+    // The workflow includes its first frame again in the generic reference collection.
+    const extraReferences = (req.referenceImages ?? []).filter(reference => reference !== req.image);
+    if (req.video || req.audio || req.lastImage || extraReferences.length) throw new DispikeError('当前云端适配支持文生视频与单首帧图生视频。', 400);
     if (!model.capabilities?.durations?.includes(req.duration ?? 5)) throw new DispikeError('请选择模型支持的视频时长。', 400);
     if (req.resolution && !model.capabilities?.resolutions?.includes(req.resolution)) throw new DispikeError('请选择模型支持的视频分辨率。', 400);
     if (req.aspectRatio && !model.capabilities?.aspectRatios?.includes(req.aspectRatio)) throw new DispikeError('请选择模型支持的视频比例。', 400);
