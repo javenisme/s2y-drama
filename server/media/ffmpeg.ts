@@ -1184,7 +1184,7 @@ export interface DetectRemakeShotsResult {
 
 // Reject playlists, concat scripts and network protocols before any untrusted
 // file is passed to a decoder. FFprobe sniffs contents independently of the suffix.
-const remakeFormats = {
+export const remakeFormats = {
   image: 'png_pipe,jpeg_pipe,webp_pipe',
   video: 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm',
   audio: 'mp3,wav,ogg,aac,flac,mov,mp4,m4a,3gp,3g2,mj2,matroska,webm',

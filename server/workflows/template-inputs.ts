@@ -3,9 +3,12 @@ import { existsSync } from 'node:fs';
 import { link, rm, writeFile } from 'node:fs/promises';
 import { isTemplateMedia, mediaHealthKey } from '../../shared/media-refs.ts';
 import { collectConsumedNodeMediaRefs, formatMediaInputDiagnostics, NodeValidationError } from '../../shared/node-validation.ts';
+import { templateMediaErrors } from '../../shared/template-media-errors.ts';
 import type { CanvasDocument, CanvasNode, ProjectMetadata } from '../../shared/types.ts';
 import { assertValidMediaInputs } from '../media/validate-media.ts';
+import { cacheTemplateMedia } from '../media/template-media.ts';
 import { downloadTemplateBytes } from '../projects/prism-templates.ts';
+import { templateMediaSource } from '../projects/asset-paths.ts';
 import { resolveInputAsset, type ProjectAccess } from '../projects/source-access.ts';
 import type { ProjectStore } from '../projects/store.ts';
 
@@ -26,6 +29,20 @@ export async function localizeTemplateInputs(
     const outputAssets = [...source.data.outputAssets!];
     for (const [i, ref] of outputAssets.entries()) {
       if (!isTemplateMedia(ref) || !consumed.has(mediaHealthKey(ref.kind, ref.relativePath))) continue;
+      const templateSource = templateMediaSource(ref);
+      if (templateSource) {
+        // Video and audio share the restricted download/validation/cache path
+        // owned by the template media cache, including existing WAV support.
+        try {
+          await cacheTemplateMedia(store, project, templateSource, signal, access);
+        } catch (error) {
+          signal?.throwIfAborted();
+          if (error instanceof NodeValidationError) throw error;
+          throw new NodeValidationError(templateMediaErrors.download, 'editor_missing_media');
+        }
+        outputAssets[i] = { ...ref, relativePath: templateSource.cachePath };
+        continue;
+      }
       const hash = createHash('sha256').update(ref.url).digest('hex');
       const relativePath = `assets/template-${hash}.${ref.relativePath.split('.').pop()}`;
       const file = await resolveInputAsset(store, project.id, relativePath, access);

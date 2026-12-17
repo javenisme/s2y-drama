@@ -1,3 +1,4 @@
+import { endpoints } from './api-environment.ts';
 import { hasAnySelectedPreset } from './node-presets.ts';
 import type { AssetRef, CanvasDocument, CanvasNode, StoryEntity } from './types.ts';
 
@@ -50,11 +51,15 @@ export function mediaBaseName(relativePath: string): string {
 // Community bundles contain placeholders under remote/, not local files. Never
 // treat arbitrary external links or assets owned by another project as downloads.
 export function isTemplateMedia(ref: AssetRef): ref is AssetRef & { url: string; kind: MediaInputKind } {
-  if (ref.sourceProjectId || !ref.url || !/^remote\/[\w.-]+\.(?:webp|png|mp3|mp4)$/.test(ref.relativePath) ||
-      !['image', 'audio', 'video'].includes(ref.kind)) return false;
+  if (ref.sourceProjectId || typeof ref.url !== 'string' || !/^https:\/\//i.test(ref.url)) return false;
+  const pattern = ref.kind === 'image' ? /^remote\/[\w.-]+\.(?:webp|png)$/
+    : ref.kind === 'audio' ? /^remote\/[\w.-]+\.(?:mp3|wav)$/i
+    : ref.kind === 'video' ? /^remote\/[\w.-]+\.mp4$/i : undefined;
+  if (!pattern?.test(ref.relativePath)) return false;
   if (!URL.canParse(ref.url)) return false;
   const url = new URL(ref.url);
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+  if (ref.kind !== 'image' && (url.origin === endpoints.prism || url.origin === endpoints.releases)) return true;
   return ['libtv-res.liblib.art', 'liblibai-online.liblib.cloud', 'files.tapnow.art',
     'files.tapnow.media', 'app.tapnow.media'].includes(url.hostname) ||
     (url.hostname === 'storage.googleapis.com' && url.pathname.startsWith('/tablabs-453508-data-agent/'));

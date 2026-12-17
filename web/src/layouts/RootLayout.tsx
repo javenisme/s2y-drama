@@ -26,7 +26,14 @@ import { markCanvasPendingTemplateLayout } from '../components/canvas/useTemplat
 import { ACCOUNT_CHANGE_KEY, confirmCanvasLeave, useAppStore, type HomeTab } from '../store/useAppStore';
 import { useRuntimeConfig } from '../store/useRuntimeConfig';
 import { useI18n } from '../store/useI18n';
+import { templateMediaMessage } from '../i18n/template-media';
+import { registerTemplateMediaMessage } from '../utils/errorDisplay';
 import { isHostChromeMode } from '../utils/hostChrome';
+
+registerTemplateMediaMessage(templateMediaMessage);
+
+declare const __OPENTV_MOUNTED__: boolean;
+const mountedBuild = typeof __OPENTV_MOUNTED__ !== 'undefined' && __OPENTV_MOUNTED__;
 
 const HOST_HOME_VIEWS = new Set<HomeTab>([
   'home',
