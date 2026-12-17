@@ -4,7 +4,7 @@ import { getFrameReferenceConflictModel, isModelAvailable, matchOpenDesignModel,
 import { isSeedanceModel } from './compatible-provider.ts';
 import { atlasUpscalerForNode, findCuratedModel, resolveModelAlias, validUpscaleSpec } from './model-presets.ts';
 import {
-  collectCanvasMediaRefs,
+  collectCanvasMediaRefs, isWorkflowSource,
   isLocalRelativeMediaPath,
   mediaBaseName,
   mediaHealthKey,
@@ -26,7 +26,7 @@ import type {
 } from './types.ts';
 
 export {
-  collectCanvasMediaRefs,
+  collectCanvasMediaRefs, isWorkflowSource,
   isLocalRelativeMediaPath,
   mediaHealthKey,
   type ConsumedMediaRef,
@@ -1289,15 +1289,12 @@ export function collectConsumedNodeMediaRefs(
     return consumed;
   }
 
-  // editor node
-  if (videoEntries.length > 0) {
-    for (const vid of videoEntries) {
-      if (!vid.planned) push('video', vid.key, vid.label, vid.sourceProjectId);
-    }
-  } else {
-    for (const img of imageEntries) {
-      if (!img.planned) push('image', img.key, img.label, img.sourceProjectId);
-    }
+  // The editor interleaves connected stills and videos in spatial order.
+  for (const vid of videoEntries) {
+    if (!vid.planned) push('video', vid.key, vid.label, vid.sourceProjectId);
+  }
+  for (const img of imageEntries) {
+    if (!img.planned) push('image', img.key, img.label, img.sourceProjectId);
   }
   for (const aud of audioEntries) {
     if (!aud.planned) push('audio', aud.key, aud.label, aud.sourceProjectId);
@@ -1512,9 +1509,7 @@ export function* workflowInputIssues(
 ) {
   if (!canvas) return;
   const targetSet = nodeIds && nodeIds.length > 0 ? new Set(nodeIds) : undefined;
-  const nodes = targetSet
-    ? canvas.nodes.filter((n) => targetSet.has(n.id))
-    : canvas.nodes;
+  const nodes = canvas.nodes.filter(n => (!targetSet || targetSet.has(n.id)) && !isWorkflowSource(canvas, n));
   if (nodes.length === 0) return;
 
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));

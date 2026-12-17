@@ -93,6 +93,7 @@ import {
   normalizeWheelDeltas,
 } from '@/utils/canvasInput';
 import {
+  isWorkflowSource,
   validateCanvasNodeMediaHealth,
   validateCanvasWorkflowInputs,
 } from '@shared/node-validation';
@@ -108,7 +109,7 @@ import { CanvasScrollbars } from './CanvasScrollbars';
 import { MediaLightbox } from './MediaLightbox';
 import { MultiSelectBar } from './MultiSelectBar';
 import { RunReviewDialog } from './RunReviewDialog';
-import { resolveUnsupportedMediaFallback } from '@shared/account-models';
+import { resolveUnsupportedMediaFallback, templateReferenceCount } from '@shared/account-models';
 import { useNodeAvailabilityEvaluator } from './useMissingAccountModel';
 import { useTemplateAutoLayout } from './useTemplateAutoLayout';
 import { NodeParamDock } from './NodeParamDock';
@@ -424,8 +425,7 @@ const CanvasInner: React.FC = () => {
     activeProjectId ? { work_id: activeProjectId } : undefined,
   );
 
-  // Auto-fallback unsupported template/external models on image/video nodes:
-  // Image -> GPT Image 2.6, Video -> HappyWan (never touches explicit opendesign:* / BYOK / specialized pins).
+  // Rebind unsupported template models without changing the authored graph.
   const autoReboundRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (
@@ -440,30 +440,27 @@ const CanvasInner: React.FC = () => {
     ) {
       return;
     }
-    const mediaCatalogIncomplete = modelWarnings.some(
-      (w) =>
-        (w.code === 'media_catalog_failed' || w.code === 'provider_catalog_failed') &&
-        (!w.modality || w.modality === 'image' || w.modality === 'video'),
-    );
-    if (mediaCatalogIncomplete) return;
+    if (!canvas || useAppStore.getState().getActiveCanvas() !== canvas) return;
     const signedIn = Boolean(accountStatus.signedIn);
-    for (const node of canvasNodes) {
-      if (node.type !== 'image' && node.type !== 'video') continue;
+    let changed = false;
+    const nodes = canvas.nodes.map(node => {
+      if (node.type !== 'image' && node.type !== 'video' && node.type !== 'audio') return node;
+      if (modelWarnings.some(w => (w.code === 'media_catalog_failed' || w.code === 'provider_catalog_failed') &&
+          (!w.modality || w.modality === node.type))) return node;
       const modelId = node.data.model?.trim();
-      if (!modelId) continue;
+      if (!modelId) return node;
       const key = `${activeProjectId}:${activeCanvasId}:${node.id}:${modelId}:${signedIn ? 'in' : 'out'}`;
-      if (autoReboundRef.current.has(key)) continue;
+      if (autoReboundRef.current.has(key)) return node;
       const patch = resolveUnsupportedMediaFallback(node.type, node.data, {
-        models,
-        providers,
-        signedIn,
+        models, providers, signedIn, referenceCount: templateReferenceCount(canvas, node),
       });
-      if (patch) {
-        autoReboundRef.current.add(key);
-        updateNode(node.id, patch);
-      }
-    }
-  }, [bootstrapped, accountStatus, activeProjectId, activeCanvasId, canvasNodes, models, providers, modelsLoaded, modelsStatus, modelWarnings, updateNode]);
+      if (!patch) return node;
+      autoReboundRef.current.add(key);
+      changed = true;
+      return { ...node, data: { ...node.data, ...patch } };
+    });
+    if (changed) setNodes(nodes);
+  }, [bootstrapped, accountStatus, activeProjectId, activeCanvasId, canvas, models, providers, modelsLoaded, modelsStatus, modelWarnings, setNodes]);
 
   const schedule = useScopedTimeout();
 
@@ -583,8 +580,9 @@ const CanvasInner: React.FC = () => {
         ? nodes.filter((n) => targetIds.includes(n.id))
         : nodes;
       for (const target of targets) {
+        if (canvas && isWorkflowSource(canvas, target)) continue;
         const availability = evaluateNodeAvailability(target);
-        if (!availability.ready) return availability.reason;
+        if (!availability.ready) return `${target.data.label || target.id} · ${availability.reason}`;
       }
       if (canvas && canvasMediaHealth && Object.keys(canvasMediaHealth).length > 0 && targets.length > 0) {
         const wfIssue = validateCanvasWorkflowInputs(

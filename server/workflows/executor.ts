@@ -1,3 +1,4 @@
+import { localizeTemplateInputs } from './template-inputs.ts';
 import { resolveInputAsset, unresolvedInputReason, type ProjectAccess } from '../projects/source-access.ts';
 import { captureRunInputs, fingerprint as reviewFingerprint, takeFingerprints } from './run-review.ts';
 import type { RunChoice } from '../../shared/run-review.ts';
@@ -26,6 +27,7 @@ import {
   audioGenerationPrompt,
   connectedImageAssets,
   formatWorkflowValidationIssue,
+  isWorkflowSource,
   lipsyncInputConflict,
   NodeValidationError,
   normalizeAudioMode,
@@ -1366,6 +1368,7 @@ export class WorkflowExecutor {
     node: CanvasNode,
     plannedUpstreamNodeIds?: ReadonlySet<string>,
     canAccessProject?: ProjectAccess,
+    signal?: AbortSignal,
   ): Promise<{
     promptParts: string[];
     shots: EditorShot[];
@@ -1395,6 +1398,7 @@ export class WorkflowExecutor {
     }>;
   }> {
     const projectId = project.id;
+    canvas = await localizeTemplateInputs(this.store, project, canvas, node, plannedUpstreamNodeIds, canAccessProject, signal);
     const byId = new Map(canvas.nodes.map((n) => [n.id, n]));
     const incomingEntries = canvas.edges
       .filter((e) => e.target === node.id)
@@ -1826,7 +1830,7 @@ export class WorkflowExecutor {
     if (!editorNode) {
       throw new NodeValidationError(`Node not found: ${editorNodeId}`);
     }
-    const upstream = await this.collectUpstreamInputs(project, canvas, editorNode, undefined, canAccessProject);
+    const upstream = await this.collectUpstreamInputs(project, canvas, editorNode, undefined, canAccessProject, signal);
     if (upstream.unreadyUpstreamVideoNodes.length > 0) {
       const labels = upstream.unreadyUpstreamVideoNodes.map((u) => `「${u.label}」`).join('、');
       throw new NodeValidationError(
@@ -1969,13 +1973,9 @@ export class WorkflowExecutor {
     }
 
     if (node.type === 'editor') {
-      if (upstream.videoClipPaths.length > 0 || upstream.missingVideos.length > 0) {
-        for (const clip of upstream.videoClipPaths) push('video', clip.path);
-        items.push(...upstream.missingVideos);
-      } else {
-        for (const imgPath of upstream.directImagePaths) push('image', imgPath);
-        items.push(...upstream.missingDirectImages);
-      }
+      for (const clip of upstream.videoClipPaths) push('video', clip.path);
+      for (const imgPath of upstream.directImagePaths) push('image', imgPath);
+      items.push(...upstream.missingVideos, ...upstream.missingDirectImages);
       for (const track of upstream.audioTracks) push('audio', track.path);
       items.push(...upstream.missingAudios);
       return items;
@@ -1995,11 +1995,7 @@ export class WorkflowExecutor {
     const conflict = lipsyncInputConflict(canvas, effectiveNode, 'zh-CN', plannedUpstreamNodeIds);
     if (conflict) throw new NodeValidationError(conflict.message, conflict.code);
     const upstream = await this.collectUpstreamInputs(
-      project,
-      canvas,
-      effectiveNode,
-      plannedUpstreamNodeIds,
-      canAccessProject,
+      project, canvas, effectiveNode, plannedUpstreamNodeIds, canAccessProject, signal,
     );
     const combinedPrompt = await this.composePrompt(
       effectiveNode,
@@ -3833,9 +3829,7 @@ export class WorkflowExecutor {
     canvas: CanvasDocument,
     targetIds?: Set<string>,
   ): CanvasNode[][] {
-    const nodes = targetIds
-      ? canvas.nodes.filter((n) => targetIds.has(n.id))
-      : canvas.nodes;
+    const nodes = canvas.nodes.filter(n => (!targetIds || targetIds.has(n.id)) && !isWorkflowSource(canvas, n));
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
     const inDegree = new Map<string, number>();
     const outgoing = new Map<string, string[]>();

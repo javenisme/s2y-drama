@@ -1,3 +1,4 @@
+import { isWorkflowSource } from '../../shared/media-refs.ts';
 import type { ZipFile } from 'yauzl';
 import { archiveEntries, extractFile, readDocument, withArchive } from './archive-reader.ts';
 export { MAX_ARCHIVE_BYTES } from './archive-reader.ts';
@@ -865,15 +866,11 @@ async function importCanvas(
   const remappedNodes = sourceCanvas.nodes.map((node) => {
     const newId = `node-${randomUUID().slice(0, 8)}`;
     idMap.set(node.id, newId);
-    const clonedData = structuredClone(node.data);
-    clonedData.status = 'idle';
-    delete clonedData.lastJobId;
-    delete clonedData.errorMessage;
-    return {
-      ...structuredClone(node),
-      id: newId,
-      data: clonedData,
-    };
+    const cloned = structuredClone(node);
+    if (!isWorkflowSource(sourceCanvas, node)) cloned.data.status = 'idle';
+    delete cloned.data.lastJobId;
+    delete cloned.data.errorMessage;
+    return { ...cloned, id: newId };
   });
   const remappedEdges = sourceCanvas.edges
     .filter((edge) => idMap.has(edge.source) && idMap.has(edge.target))

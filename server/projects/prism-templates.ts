@@ -78,6 +78,16 @@ function sha256Hex(buf: Buffer): string {
   return createHash('sha256').update(buf).digest('hex');
 }
 
+export async function downloadTemplateBytes(
+  url: string, maxBytes: number, signal?: AbortSignal, fetcher = globalThis.fetch,
+) {
+  const timeout = AbortSignal.timeout(BUNDLE_TIMEOUT_MS);
+  const response = await fetcher(url, {
+    redirect: 'error', credentials: 'omit', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  return readBoundedResponse(response, maxBytes);
+}
+
 export async function readBoundedResponse(response: Response, maxBytes: number): Promise<Buffer> {
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} from ${response.url || 'remote endpoint'}`);
@@ -485,11 +495,7 @@ export class PrismTemplateCatalog {
       throw new Error(`Refused untrusted template bundle URL for "${id}": ${targetUrl}`);
     }
 
-    const res = await this.fetcher(targetUrl, {
-      redirect: 'error',
-      signal: AbortSignal.any([AbortSignal.timeout(BUNDLE_TIMEOUT_MS), ...(signal ? [signal] : [])]),
-    });
-    const bytes = await readBoundedResponse(res, maxBytes);
+    const bytes = await downloadTemplateBytes(targetUrl, maxBytes, signal, this.fetcher);
     if (bundleBytes && bytes.length !== bundleBytes) {
       throw new Error(
         `Template "${id}" bundle size mismatch (got ${bytes.length}, expected ${bundleBytes})`,
