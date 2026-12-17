@@ -110,6 +110,33 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
 
   const matchedTab = pathToHomeTab(location.pathname);
   const mainRef = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const media = window.matchMedia('(max-width: 720px)');
+    if (!media.matches) { setMobileNavOpen(false); return; }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const focusable = () => Array.from(navRef.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),[tabindex="0"]') ?? []).filter(el => el.getClientRects().length);
+    focusable()[0]?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setMobileNavOpen(false); return; }
+      if (event.key !== 'Tab') return;
+      const items = focusable(); const first = items[0]; const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    const onResize = () => { if (!media.matches) setMobileNavOpen(false); };
+    document.addEventListener('keydown', onKeyDown);
+    media.addEventListener('change', onResize);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+      media.removeEventListener('change', onResize);
+      menuButtonRef.current?.focus();
+    };
+  }, [mobileNavOpen]);
 
   // The scroll container survives navigation. Reset it only when changing sections.
   useLayoutEffect(() => {
@@ -163,6 +190,7 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
       <Button
         type="button"
         variant="secondary"
+        ref={menuButtonRef}
         className="otv-mobile-navigation-toggle"
         aria-expanded={mobileNavOpen}
         aria-controls="home-navigation"
@@ -170,8 +198,10 @@ export function HomeShell({ hostChrome: hostChromeProp }: { hostChrome?: boolean
       >
         {mobileNavOpen ? (isZh ? '关闭菜单' : 'Close menu') : (isZh ? '功能菜单' : 'Menu')}
       </Button>
-      <aside id="home-navigation" aria-label={isZh ? '功能导航' : 'Main navigation'} className="otv-home-sidebar" data-mobile-open={mobileNavOpen}>
+      {mobileNavOpen && <button type="button" className="otv-mobile-navigation-backdrop" aria-label={isZh ? '关闭菜单' : 'Close menu'} onClick={() => setMobileNavOpen(false)} />}
+      <aside ref={navRef} onClick={event => { if ((event.target as Element).closest('a[href]')) setMobileNavOpen(false); }} role={mobileNavOpen ? 'dialog' : undefined} aria-modal={mobileNavOpen || undefined} id="home-navigation" aria-label={isZh ? '功能导航' : 'Main navigation'} className="otv-home-sidebar" data-mobile-open={mobileNavOpen}>
 
+        <Button type="button" variant="ghost" className="otv-mobile-navigation-close" onClick={() => setMobileNavOpen(false)}>{isZh ? '关闭菜单' : 'Close menu'}</Button>
         <div className="otv-sidebar-scroll">
           {mainNav.map((item) => {
             const Icon = item.icon;
