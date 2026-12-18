@@ -4066,7 +4066,7 @@ function createAppStore(
       );
       return false;
     }
-    const defaultModels = { ...get().userSettings.defaultModels, [model.modality]: model.id };
+    const defaultModels = { [model.modality]: model.id };
     try {
       const version = permissionVersion;
       const userSettings = settingsSnapshot(await api.updateSettings({ defaultModels }), version);
