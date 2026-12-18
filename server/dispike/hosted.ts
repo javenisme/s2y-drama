@@ -42,6 +42,9 @@ export function allowedHostedRoute(method: string, pathname: string): boolean {
   if (/^\/projects\/[a-zA-Z0-9_-]+$/.test(p)) return ['GET', 'PATCH', 'PUT', 'DELETE'].includes(method);
   if (/^\/projects\/[a-zA-Z0-9_-]+\/(?:export|extract-entities)$/.test(p)) return method === 'POST';
   if (/^\/projects\/[a-zA-Z0-9_-]+\/video-orders\/[a-zA-Z0-9_-]+\/recover$/.test(p)) return method === 'POST';
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/assets\/(?:thumb|recovery)$/.test(p)) return method === 'GET';
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/assets\/file$/.test(p) && method === 'HEAD') return true;
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/canvases\/[a-zA-Z0-9_-]+\/media-health$/.test(p) && method === 'GET') return true;
   if (/^\/projects\/[a-zA-Z0-9_-]+\/assets(?:\/(?:file|copy))?$/.test(p)) return ['GET', 'POST', 'DELETE'].includes(method);
   if (/^\/projects\/[a-zA-Z0-9_-]+\/canvases$/.test(p)) return ['GET', 'POST'].includes(method);
   if (/^\/projects\/[a-zA-Z0-9_-]+\/canvases\/from-template$/.test(p)) return method === 'POST';
@@ -54,13 +57,12 @@ export function allowedHostedRoute(method: string, pathname: string): boolean {
 
 export function isPaidRoute(pathname: string): boolean { return pathname === '/api/dispike/director' || /\/(?:run|extract-entities)$/.test(pathname) || /\/prompt\/(?:optimize|translate)$/.test(pathname); }
 
-/** Reject executable nodes and any filesystem/remote references. Uploaded project assets use relative paths. */
+/** Reject host commands and filesystem/remote references. Browser 3D scene data may be saved; execution is checked separately. */
 export function safeHostedBody(body: unknown): boolean {
   if (!body || typeof body !== 'object') return true;
   for (const [key, value] of Object.entries(body)) {
     if (['rootDir', 'projectPath', 'localPath', 'absolutePath', 'command', 'bin', 'argsTemplate', 'apiKey', 'baseUrl', 'sourceUrl', 'bundleUrl'].includes(key)) return false;
     if (key === 'sourceProjectId' && typeof value === 'string' && !safeId.test(value)) return false;
-    if (['type', 'nodeType'].includes(key) && ['stage3d'].includes(String(value))) return false;
     if (key === 'providerId' && value && value !== 'dispike') return false;
     if (['relativePath', 'refAssetPath', 'path', 'file'].includes(key) && typeof value === 'string' && (value.startsWith('/') || value.includes('..') || value.includes(':') || value.includes('\\'))) return false;
     if (key !== 'prompt' && key !== 'text' && key !== 'description' && key !== 'content' && typeof value === 'string' && /^(?:https?:|file:|ftp:)/i.test(value)) return false;
@@ -170,12 +172,12 @@ export function createHostedApp(options: HostedOptions = {}) {
       let count = 1;
       const holds: Array<{ model: string; credits: number }> = [];
       if (canvas && input.path !== '/api/dispike/director') {
-        if (canvas.nodes.some(n => n.type === 'stage3d')) return c.json({ error: '3D 本地执行节点尚未在云端开放，请移除后再执行。' }, 400);
         const target = input.body as { nodeIds?: string[]; all?: boolean } | undefined;
         const node = input.path.match(/\/nodes\/([^/]+)\/run$/)?.[1];
         count = node ? Number(canvas.nodes.some(n => n.id === node)) : target?.all === true ? canvas.nodes.filter(n => n.type !== 'editor').length : (target?.nodeIds?.length ?? 0);
         if (!count || count > 50) return c.json({ error: '请选择 1–50 个节点执行。' }, 400);
         const selected = canvas.nodes.filter(n => node ? n.id === node : target?.all === true || target?.nodeIds?.includes(n.id));
+        if (selected.some(n => n.type === 'stage3d')) return c.json({ error: '3D 预演请在导演台操作，截图后选择图像或视频节点生成。' }, 400);
         // Imported templates cannot select a local CLI model or a different provider at execution time.
         for (const item of selected) {
           const modality = item.type === 'image' || item.type === 'video' || item.type === 'audio' ? item.type : 'text';

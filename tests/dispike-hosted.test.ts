@@ -66,7 +66,7 @@ test('real SSE subscribers cannot receive another account update when project ID
   }finally{await host.close();await rm(root,{recursive:true,force:true});}
 });
 test('canvas data cannot carry arbitrary local paths, external media, shell commands or provider overrides', () => {
-  for (const data of [{rootDir:'/etc'},{nodes:[{data:{providerId:'atlascloud'}}]},{nodes:[{data:{outputAssets:[{relativePath:'../../etc/passwd'}]}}]},{url:'http://169.254.169.254/metadata'},{command:'sh'},{type:'stage3d'}]) assert.equal(safeHostedBody(data),false);
+  for (const data of [{rootDir:'/etc'},{nodes:[{data:{providerId:'atlascloud'}}]},{nodes:[{data:{outputAssets:[{relativePath:'../../etc/passwd'}]}}]},{url:'http://169.254.169.254/metadata'},{command:'sh'}]) assert.equal(safeHostedBody(data),false);
   assert.equal(safeHostedBody({nodes:[{type:'image',data:{providerId:'dispike',prompt:'An https://example.com label',outputAssets:[{relativePath:'assets/a.png'}]}}]}),true);
 });
 test('key identity is authoritative, malformed identities and failed verification are refused', async () => {
@@ -351,4 +351,52 @@ test('single first-frame video ignores only the identical workflow reference, ne
     }
     assert.equal(quotes, 0);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('hosted previews stream originals and enforce tenant and path boundaries', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-previews-'));
+  const host=createHostedApp({root,origin,fetcher:fakeFetch,verify:async token=>credential(token)});
+  try {
+    const a=await signedIn(host.app,userA); const b=await signedIn(host.app,userB);
+    const created=await host.app.request('/api/projects',request(a,'POST',{name:'Preview regression'}));
+    const {project}=await created.json(); const base=`/api/projects/${project.id}`;
+    const store=new ProjectStore(path.join(root,userA,'projects'));
+    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aKp8AAAAASUVORK5CYII=','base64');
+    const asset=await store.saveAssetBuffer(project.id,{filename:'fixture.png',buffer:png,kind:'image'});
+    const query=`?path=${encodeURIComponent(asset.relativePath)}`;
+    const file=await host.app.request(base+'/assets/file'+query,request(a));
+    assert.equal(file.status,200);assert.deepEqual(Buffer.from(await file.arrayBuffer()),png);
+    const head=await host.app.request(base+'/assets/file'+query,request(a,'HEAD'));assert.equal(head.status,200);assert.equal((await head.arrayBuffer()).byteLength,0);
+    const rangeInit=request(a); (rangeInit.headers as Record<string,string>).Range='bytes=0-7';
+    const range=await host.app.request(base+'/assets/file'+query,rangeInit);assert.equal(range.status,206);assert.deepEqual(Buffer.from(await range.arrayBuffer()),png.subarray(0,8));
+    const recovery=base+'/assets/recovery'+query+'&assetId='+asset.id;
+    const status=await host.app.request(recovery,request(a));assert.equal(status.status,200);assert.equal((await status.json()).status,'ready');
+    assert.equal((await host.app.request(recovery,request(a,'PUT'))).status,403);
+    const health=base+`/canvases/${project.activeCanvasId}/media-health`;assert.equal((await host.app.request(health,request(a))).status,200);
+    const thumb=await host.app.request(base+'/assets/thumb'+query+'&w=320',request(a));
+    assert.equal(thumb.status,200);assert.equal(thumb.headers.get('content-type'),'image/png');assert.ok((await thumb.arrayBuffer()).byteLength>0);
+    for(const route of [base+'/assets/file'+query,base+'/assets/thumb'+query+'&w=320',recovery,health]) {
+      assert.equal((await host.app.request(route)).status,401);
+      assert.notEqual((await host.app.request(route,request(b))).status,200);
+    }
+    assert.equal((await host.app.request(base+'/assets/file?path=..%2Fconfig.json',request(a))).status,403);
+    const invalidThumb=await host.app.request(base+'/assets/thumb?path=..%2Fconfig.json',request(a));assert.equal(invalidThumb.status,400);
+  } finally {await host.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('browser 3D scenes persist while local execution stays blocked', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-stage-'));
+  const host=createHostedApp({root,origin,fetcher:fakeFetch,verify:async token=>credential(token)});
+  try {
+    const a=await signedIn(host.app,userA);
+    const created=await host.app.request('/api/projects',request(a,'POST',{name:'3D persistence'}));const {project}=await created.json();
+    const route=`/api/projects/${project.id}/canvases/${project.activeCanvasId}`;
+    const nodes=[{id:'stage',type:'stage3d',position:{x:0,y:0},data:{nodeType:'stage3d',status:'idle',stage3d:{actors:[],props:[],cameras:[]}}},{id:'text',type:'text',position:{x:500,y:0},data:{nodeType:'text',model:DEFAULTS.text,providerId:'dispike',prompt:'test'}}];
+    const saved=await host.app.request(route,request(a,'PUT',{nodes,edges:[]}));assert.equal(saved.status,200,await saved.clone().text());
+    const canvas=await (await host.app.request(route,request(a))).json();assert.equal(canvas.canvas.nodes[0].type,'stage3d');
+    const quote=(nodeIds:string[])=>host.app.request('/api/dispike/quote',request(a,'POST',{path:route+'/run',body:{nodeIds}}));
+    assert.equal((await quote(['stage'])).status,400);assert.equal((await quote(['text'])).status,200);
+    assert.equal((await host.app.request(`/api/projects/${project.id}/3d/sculta/build`,request(a,'POST',{code:'test'}))).status,403);
+    assert.equal(safeHostedBody({type:'stage3d',command:'sh'}),false);
+  } finally {await host.close();await rm(root,{recursive:true,force:true});}
 });

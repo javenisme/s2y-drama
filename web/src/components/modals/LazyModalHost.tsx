@@ -61,7 +61,7 @@ export function LazyModalHost() {
   const modal = useAppStore((s) => s.modal);
   const closeModal = useAppStore((s) => s.closeModal);
   if (!modal) return null;
-  if (HOSTED && ['link-folder','sculta-3d','provider-setup','director-3d'].includes(modal.kind)) return <DispikeCloudDialog kind={modal.kind} />;
+  if (HOSTED && ['link-folder','sculta-3d','provider-setup'].includes(modal.kind)) return <DispikeCloudDialog kind={modal.kind} />;
 
   const resetKey = 'nodeId' in modal ? `${modal.kind}:${modal.nodeId}` : modal.kind;
 

@@ -57,6 +57,7 @@ import type {
   Stage3DState,
 } from '@shared/types';
 import { api } from '@/api/client';
+import { HOSTED } from '@/dispike/environment';
 import { getHost, titleBar } from '@/host';
 import { SelectDropdown } from '@/components/common/SelectDropdown';
 import { useAppStore } from '@/store/useAppStore';
@@ -1944,6 +1945,8 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                     type="button"
                     variant="outline"
                     size="xs"
+                    disabled={HOSTED}
+                    title={HOSTED ? (isZh ? '代码建模需要本地桌面版' : 'Code modeling requires the desktop app') : undefined}
                     onClick={() => {
                       trackUiClick('director_3d', 'open_sculta', {
                         work_id: project?.id,
@@ -1969,7 +1972,8 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                         type="button"
                         variant="plain"
                         className={cn('otv-d3d-item-card', isCurrent && 'active')}
-                        disabled={Boolean(buildingPresetId) || !project}
+                        disabled={HOSTED || Boolean(buildingPresetId) || !project}
+                        title={HOSTED ? (isZh ? '场景代码预设需要本地桌面版；可使用角色与道具搭建场景' : 'Code presets require the desktop app; use actors and props to build your scene') : undefined}
                         onClick={() => void handleBuildScultaPreset(preset)}
                       >
                         {isBuilding ? (
