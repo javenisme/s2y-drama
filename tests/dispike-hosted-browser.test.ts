@@ -54,6 +54,17 @@ test('hosted browser: branding, account connection, project canvas, popup-free m
     await page.type('[data-testid="home-composer-input"]','写一个暖色3D原创故事');
     await page.evaluate(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent?.includes('DeepSeek V4 Pro · Dispike'))?.click();});
     await page.waitForSelector('[role="listbox"]');
+    assert.equal(await page.$('.otv-picker-popover [data-tone="price"]'),null);
+    assert.doesNotMatch(await page.$eval('.otv-picker-popover',e=>e.textContent??''),/Dispike Credits|按实际用量计费/);
+    const favorite='.otv-picker-popover .otv-picker-model-row .otv-picker-fav-btn';
+    await page.click(favorite);assert.ok(await page.$(favorite+'[data-favorited]'));
+    await page.click(favorite);assert.equal(await page.$(favorite+'[data-favorited]'),null);
+    await page.setViewport({width:390,height:844});
+    await page.waitForFunction(()=>{const p=document.querySelector('.otv-picker-popover')!.getBoundingClientRect();return p.left>=0&&p.right<=innerWidth;});
+    assert.equal(await page.$eval('.otv-picker-popover',e=>e.scrollWidth<=e.clientWidth),true);
+    await page.screenshot({path:'.verify/create-picker-mobile.png',fullPage:false});
+    await page.setViewport({width:1440,height:1000});
+
     const savedPreference=page.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='PATCH');
     await page.evaluate(()=>{[...document.querySelectorAll('[role="option"]')].find(e=>e.textContent?.includes('Seed 2.0 Lite'))?.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
     assert.equal((await savedPreference).status(),200);

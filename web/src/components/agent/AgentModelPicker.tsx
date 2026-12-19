@@ -174,9 +174,9 @@ export const AgentModelPicker = React.memo<AgentModelPickerProps>(({
         (m) => signedIn || m.providerKind !== 'opendesign-account' || m.id === modelId,
       )
       .sort((a, b) => Number(!isModelAvailable(a)) - Number(!isModelAvailable(b)));
-    const metaMap = new Map<string, { available: boolean; priceLabel?: string }>();
+    const metaMap = new Map<string, { available: boolean }>();
     const items: AgentModelOption[] = textModels.map((m) => {
-      metaMap.set(m.id, { available: isModelAvailable(m), priceLabel: m.priceLabel });
+      metaMap.set(m.id, { available: isModelAvailable(m) });
       return {
         id: m.id,
         label: m.displayName || m.name,
@@ -996,11 +996,6 @@ export const AgentModelPicker = React.memo<AgentModelPickerProps>(({
                                     </span>
                                     <span className="otv-picker-model-text">
                                       <strong className="otv-truncate">{item.label}</strong>
-                                      {nativeMeta?.priceLabel && !isDisabledModel && (
-                                        <span className="otv-picker-tag" data-tone="price">
-                                          {nativeMeta.priceLabel}
-                                        </span>
-                                      )}
                                       {isDisabledModel && (
                                         <span className="otv-picker-tag" data-tone="unavailable">
                                           {isZh ? '不可用' : 'Unavailable'}
