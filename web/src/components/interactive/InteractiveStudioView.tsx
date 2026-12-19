@@ -1,3 +1,5 @@
+import { HOSTED } from '@/dispike/environment';
+import { HostedStoryShare } from './HostedStoryShare';
 import { getInteractiveStudioCopy } from '@/i18n/interactive-studio';
 import { use, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -128,6 +130,7 @@ function Studio({ projectId, canvasId, initialStoryId }: InteractiveStudioViewPr
   const saves = useAppStore(state => state.canvasSaves);
   const portalContainer = use(PortalContainer);
   const canvas = canvasId || activeCanvasId || undefined;
+  const [shareOpen, setShareOpen] = useState(false);
   const [stories, setStories] = useState<InteractiveStorySummary[]>([]);
   const [story, setStory] = useState<Story | null>(null);
   const [loading, setLoading] = useState(true);
@@ -666,6 +669,7 @@ function Studio({ projectId, canvasId, initialStoryId }: InteractiveStudioViewPr
                   onClick={() => exportFilm('zip')}>
                   {studio.exportZip}
                 </DropdownItem>
+                {HOSTED && <DropdownItem disabled={saving !== 'saved'} data-testid="studio-share" onClick={() => setShareOpen(true)}>{zh ? '分享播放快照' : 'Share playback snapshot'}</DropdownItem>}
               </DropdownContent>
             </Dropdown>
             <Dropdown>
@@ -764,6 +768,7 @@ function Studio({ projectId, canvasId, initialStoryId }: InteractiveStudioViewPr
         ) : (
           <InteractivePlayer story={story} mode="player" locale={locale} onExit={() => switchMode('edit')} />
         )}
+        {HOSTED && shareOpen && story && <HostedStoryShare projectId={projectId} storyId={story.id} zh={zh} onClose={() => setShareOpen(false)} />}
         {blocked && <ExportIssues report={blocked.report} zh={zh} onFocus={focusIssue}
           onClose={() => setBlocked(undefined)} onRetry={() => exportFilm(blocked.format, true)} />}
       </>}

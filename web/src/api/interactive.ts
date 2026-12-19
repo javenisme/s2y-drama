@@ -1,3 +1,7 @@
+import { HOSTED } from '../dispike/environment';
+import { api } from './client';
+import { getStoryNodeProductionStage, getTopologicalStoryNodeOrder } from '@shared/interactive-engine';
+import type { CanvasDocument } from '@shared/types';
 import { buildAssetUrl } from '@shared/asset-urls';
 import type {
   InteractiveExportOptions, InteractiveExportSummary, InteractiveStoryDocument, InteractiveStorySummary,
@@ -107,6 +111,7 @@ export function generateNodeMedia(
   req: StoryNodeGenerateRequest,
   signal?: AbortSignal,
 ): Promise<StoryNodeGenerateResult> {
+  if (HOSTED) return generateHostedNode(projectId, storyId, req, signal);
   return json(`${item(projectId, storyId)}/generate-node`, 'POST', req, signal);
 }
 
@@ -116,6 +121,7 @@ export function batchGenerateMedia(
   req: StoryBatchGenerateRequest,
   signal?: AbortSignal,
 ): Promise<StoryBatchGenerateResult> {
+  if (HOSTED) return generateHostedBatch(projectId, storyId, req, signal);
   return json(`${item(projectId, storyId)}/generate-batch`, 'POST', req, signal);
 }
 
@@ -161,3 +167,48 @@ export const interactiveApi = {
     return { blob: await response.blob(), filename, summary };
   },
 };
+
+
+type PreparedGeneration = StoryCanvasLinkResult & { canvas: CanvasDocument; modelId: string; usedParentLastFrame: boolean; parentNodeId?: string };
+async function generateHostedNode(projectId: string, storyId: string, req: StoryNodeGenerateRequest, signal?: AbortSignal): Promise<StoryNodeGenerateResult> {
+  signal?.throwIfAborted();
+  const account = await api.getAccountStatus();
+  const prepared = await json<PreparedGeneration>(`${item(projectId, storyId)}/prepare-generation`, 'POST', req, signal);
+  signal?.throwIfAborted();
+  if (!prepared.canvas.revision) throw new Error('画布版本不可用，未提交生成。');
+  const result = await api.runNode(projectId, prepared.canvasId, prepared.canvasNodeId, undefined,
+    prepared.canvas.revision, account.accountScope ?? '', undefined, undefined, undefined, signal);
+  const source = result.canvas?.nodes.find(node => node.id === prepared.canvasNodeId);
+  const output = source?.data.outputAssets?.find(asset => asset.kind === req.target && asset.relativePath);
+  if (!output || source?.data.status !== 'completed') throw new Error('生成结果尚未确认，请查看画布任务，不要重复提交。');
+  const synced = await syncNodeFromCanvas(projectId, storyId, { nodeId: req.nodeId,
+    expectedCanvasId: prepared.canvasId, expectedCanvasNodeId: prepared.canvasNodeId });
+  if (!synced.synced || !synced.report) throw new Error('素材已保留在画布，请手动同步到互动故事。');
+  return { story: synced.story, validation: synced.validation, nodeId: req.nodeId, target: req.target,
+    assetPath: output.relativePath, modelId: prepared.modelId, providerId: 'dispike', estimatedCostUsd: source?.data.lastCostUsd ?? 0,
+    usedParentLastFrame: prepared.usedParentLastFrame, parentNodeId: prepared.parentNodeId, report: synced.report };
+}
+async function generateHostedBatch(projectId: string, storyId: string, req: StoryBatchGenerateRequest, signal?: AbortSignal): Promise<StoryBatchGenerateResult> {
+  let current = await json<StoryMutationResponse>(item(projectId, storyId));
+  const selected = req.nodeIds && new Set(req.nodeIds);
+  const { nodeIds: _nodeIds, onlyMissing: _onlyMissing, ...settings } = req;
+  const ids = getTopologicalStoryNodeOrder(current.story).filter(id => !selected || selected.has(id));
+  if (ids.length > 50) throw new Error('单批请选择不超过50个节点。');
+  const generatedNodeIds: string[] = [], skippedNodeIds: string[] = [], failedNodes: Array<{nodeId: string; message: string}> = [];
+  let totalEstimatedCostUsd = 0;
+  for (const nodeId of ids) {
+    signal?.throwIfAborted();
+    const node = current.story.nodes.find(node => node.id === nodeId)!;
+    const stage = getStoryNodeProductionStage(node);
+    if (req.onlyMissing !== false && (req.target === 'image' ? stage !== 'draft' : stage === 'video')) { skippedNodeIds.push(nodeId); continue; }
+    try {
+      const result = await generateHostedNode(projectId, storyId, { ...settings, nodeId }, signal);
+      current = result; generatedNodeIds.push(nodeId); totalEstimatedCostUsd += result.estimatedCostUsd;
+    } catch (error) {
+      signal?.throwIfAborted();
+      failedNodes.push({ nodeId, message: error instanceof Error ? error.message : String(error) });
+      break; // Unknown outcomes must stop the batch; never replay or continue spending automatically.
+    }
+  }
+  return { ...current, target: req.target, generatedNodeIds, skippedNodeIds, failedNodes, totalEstimatedCostUsd };
+}

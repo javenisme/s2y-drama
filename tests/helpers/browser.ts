@@ -140,3 +140,5 @@ export async function launchBrowser(t: TestContext, options: LaunchOptions) {
   const context = await createBrowserContext();
   return { newPage: () => context.newPage(), createBrowserContext, close };
 }
+
+export function resolveChromeBinary() { return browserTestConfig.executablePath; }

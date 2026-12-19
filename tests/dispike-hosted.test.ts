@@ -400,3 +400,88 @@ test('browser 3D scenes persist while local execution stays blocked', async () =
     assert.equal(safeHostedBody({type:'stage3d',command:'sh'}),false);
   } finally {await host.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('hosted interactive stories stay private and prepare generation only through guarded canvas dispatch', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'drama-interactive-hosted-'));
+  let catalogReads = 0;
+  const host = createHostedApp({ root, origin, verify: async token => credential(token), fetcher: async (input, init) => {
+    if (String(input).endsWith('/v1/models')) catalogReads++;
+    return fakeFetch(input, init);
+  } });
+  try {
+    const a = await signedIn(host.app, userA), b = await signedIn(host.app, userB);
+    const project = (await (await host.app.request('/api/projects', request(a, 'POST', { name: 'Private branching film' }))).json()).project;
+    const collection = `/api/projects/${project.id}/interactive`;
+    const response = await host.app.request(collection, request(a, 'POST', { mode: 'blank', title: 'Internal only', renderVideos: false }));
+    assert.equal(response.status, 201, await response.clone().text());
+    const { story } = await response.json();
+    assert.ok(story.nodes.length);
+    const item = collection + '/' + story.id;
+    assert.equal((await host.app.request(item)).status, 401);
+    assert.notEqual((await host.app.request(item, request(b))).status, 200);
+    const listB = await (await host.app.request('/api/interactive/stories', request(b))).json();
+    assert.equal(listB.stories.length, 0);
+    const input = { nodeId: story.nodes[0].id, target: 'image', model: DEFAULTS.image, inheritParentLastFrame: false };
+    assert.equal((await host.app.request(item + '/generate-node', request(a, 'POST', input))).status, 403);
+    assert.equal((await host.app.request(item + '/generate-batch', request(a, 'POST', { target: 'image' }))).status, 403);
+    const preparedResponse = await host.app.request(item + '/prepare-generation', request(a, 'POST', input));
+    assert.equal(preparedResponse.status, 200, await preparedResponse.clone().text());
+    const prepared = await preparedResponse.json();
+    assert.equal(prepared.modelId, DEFAULTS.image);
+    assert.equal(prepared.canvas.nodes.find((node: {id: string}) => node.id === prepared.canvasNodeId).data.providerId, 'dispike');
+    assert.ok(catalogReads > 0);
+    const runPath = `/api/projects/${project.id}/canvases/${prepared.canvasId}/nodes/${prepared.canvasNodeId}/run`;
+    assert.equal((await host.app.request(runPath, request(a, 'POST', { expectedRevision: prepared.canvas.revision }))).status, 409);
+    assert.equal((await host.app.request(item + '/canvas-sync', request(a, 'POST', {
+      nodeId: input.nodeId, expectedCanvasId: prepared.canvasId, expectedCanvasNodeId: 'rebound-node',
+    }))).status, 409);
+  } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('interactive shares require owner authentication, isolate accounts and revoke public playback', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'drama-public-story-'));
+  const host = createHostedApp({ root, origin, fetcher: fakeFetch, verify: async token => credential(token) });
+  t.after(async () => { await host.close(); await rm(root, { recursive: true, force: true }); });
+  const a = await signedIn(host.app, userA); const b = await signedIn(host.app, userB);
+  const created = await host.app.request('/api/projects', request(a, 'POST', { name: 'Share test' }));
+  const { project } = await created.json();
+  const store = new ProjectStore(path.join(root, userA, 'projects'));
+  const { InteractiveStoryService } = await import('../server/interactive/service.ts');
+  const service = new InteractiveStoryService(store);
+  const { story } = await service.createStory(project.id, { mode: 'blank' });
+  const asset = await store.saveAssetBuffer(project.id, { filename: 'frame.png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64') });
+  story.nodes[0].media = { kind: 'image', assetPath: asset.relativePath, durationMs: 1000 };
+  story.nodes[0].role = 'ending'; story.nodes[0].ending = { id: 'end', title: 'End', kind: 'good' };
+  story.nodes[0].visualPrompt = 'PRIVATE_PROMPT_NOT_PUBLIC';
+  await service.saveStory(project.id, story);
+  const route = `/api/projects/${project.id}/interactive/${story.id}/share`;
+  assert.equal((await host.app.request(route)).status, 401);
+  assert.equal((await host.app.request(route, request(b, 'POST'))).status, 404);
+  const published = await host.app.request(route, request(a, 'POST'));
+  assert.equal(published.status, 200, await published.clone().text());
+  const { url } = await published.json();
+  const page = await host.app.request(new URL(url).pathname);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy')!, /sandbox allow-scripts/);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.doesNotMatch(await page.text(), /PRIVATE_PROMPT_NOT_PUBLIC/);
+  assert.equal((await host.app.request(route, request(b, 'DELETE'))).status, 404);
+  assert.equal((await host.app.request(route, request(a, 'DELETE'))).status, 200);
+  assert.equal((await host.app.request(new URL(url).pathname)).status, 404);
+});
+
+test('hosted link previews reject anonymous, private destinations and extra credential fields without model dispatch', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'drama-link-api-'));
+  let calls = 0;
+  const host = createHostedApp({ root, origin, fetcher: async () => { calls++; throw new Error('No model expected'); }, verify: async token => credential(token) });
+  t.after(async () => { await host.close(); await rm(root, { recursive: true, force: true }); });
+  const route = '/api/remake/adapt/link-preview';
+  assert.equal((await host.app.request(route, { method: 'POST' })).status, 403);
+  const cookie = await signedIn(host.app, userA);
+  assert.equal((await host.app.request(route, request(cookie, 'POST', { videoUrl: 'https://example.org/a.mp4', cookies: 'private' }))).status, 400);
+  const unsafe = await host.app.request(route, request(cookie, 'POST', { videoUrl: 'http://127.0.0.1/private.mp4' }));
+  assert.equal(unsafe.status, 422);
+  assert.equal((await unsafe.json()).code, 'UNSAFE_URL');
+  assert.equal(calls, 0);
+  assert.equal((await host.app.request('/api/remake/adapt/analyze', request(cookie, 'POST', { videoUrl: 'https://example.org/a.mp4' }))).status, 403);
+});

@@ -186,7 +186,11 @@ function Production({ editor, disabled, onGenerate }: {
   const hasMedia = (item: StoryNode) => getStoryNodeProductionStage(item) !== 'draft';
   const parent = parents.find(item => item.id === parentId) ?? parents.find(hasMedia) ?? parents[0];
   const continuing = !!parent && hasMedia(parent) && (inherit ?? true);
-  const durationSec = duration ?? story.production?.defaultDurationSec ?? 5;
+  const selectedVideo = models.videoModel.find(model => model.id === (video === STORY_DEFAULT ? story.production?.videoModel : video))
+    ?? models.videoModel.find(model => model.isDefault) ?? models.videoModel[0];
+  const durations = selectedVideo?.capabilities?.durations ?? Object.keys(copy.durations).map(Number).filter(Number.isFinite);
+  const proposedDuration = duration ?? story.production?.defaultDurationSec ?? durations[0] ?? 5;
+  const durationSec = durations.includes(proposedDuration) ? proposedDuration : durations[0] ?? proposedDuration;
   const modelField = (kind: 'image' | 'video', label: string) => (
     <div className="otv-ig-field">
       <span>{label}</span>
@@ -241,7 +245,7 @@ function Production({ editor, disabled, onGenerate }: {
     <div className="otv-ig-video-settings">
       {modelField('video', copy.videoModel)}
       <Select label={copy.length} value={String(durationSec)}
-        options={{ ...copy.durations, [durationSec]: copy.seconds(durationSec) }}
+        options={Object.fromEntries([...new Set([...durations, durationSec])].map(seconds => [seconds, copy.seconds(seconds)]))}
         change={value => setDuration(Number(value))} />
     </div>
     {(parent && hasMedia(parent) || hasReferences) && <div className="otv-ig-continuity">

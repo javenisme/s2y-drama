@@ -314,7 +314,7 @@ export async function linkStoryNodeToCanvas(
   const { sourceCanvasNodeId, sourceCanvasId, assetPath, kind } = node.media;
   if (sourceCanvasNodeId) {
     const linked = await readCanvas(opts, sourceCanvasId);
-    if (linked?.nodes.some(item => item.id === sourceCanvasNodeId)) {
+    if (linked?.nodes.some(item => item.id === sourceCanvasNodeId && item.type === nodeType)) {
       return { story, nodeId, canvasId: linked.id, canvasNodeId: sourceCanvasNodeId, created: false };
     }
   }
@@ -375,6 +375,8 @@ export async function syncStoryNodeFromCanvas(
   const node = findNode(story, nodeId);
   const canvasNodeId = node.media.sourceCanvasNodeId;
   if (!canvasNodeId) fail(400, 'Story node has no linked canvas node.');
+  if ((opts.request.expectedCanvasId && node.media.sourceCanvasId !== opts.request.expectedCanvasId) ||
+      (opts.request.expectedCanvasNodeId && canvasNodeId !== opts.request.expectedCanvasNodeId)) fail(409, '故事节点已重新绑定，生成素材保留在原画布。');
   const canvas = await readCanvas(opts, node.media.sourceCanvasId) ?? fail(404, 'Linked canvas not found.');
   const source = canvas.nodes.find(item => item.id === canvasNodeId) ?? fail(404, 'Linked canvas node not found.');
   const link = { nodeId, canvasNodeId, canvasId: canvas.id };
@@ -382,4 +384,35 @@ export async function syncStoryNodeFromCanvas(
   if (!output) return { ...link, story, synced: false, reason: 'no_output_yet' };
   const swap = await bindOutput(opts, node, output);
   return { ...link, story: swap.story, report: swap.report, synced: true, mediaKind: output.kind };
+}
+
+
+/** Materialize only project-owned references. This preparation never calls a model. */
+export async function prepareInteractiveCanvasInputs(ctx: StoryContext, request: StoryNodeGenerateRequest) {
+  const node = findNode(ctx.story, request.nodeId);
+  const project = await ctx.store.getProject(ctx.projectId);
+  const refs: NonNullable<CanvasNodeData['inputAssets']> = [];
+  let current = request.target === 'video' && node.media.kind === 'image'
+    ? await localAsset(ctx, node.media.assetPath, 'image') : undefined;
+  const parent = request.inheritParentLastFrame && !current ? await parentFrame(ctx, node, request.parentNodeId) : undefined;
+  if (request.inheritParentLastFrame && !current && !parent) fail(400, '上一镜没有可用的项目素材，请先生成或关闭连续首帧。');
+  async function add(value: string | Buffer, first: boolean) {
+    const asset = Buffer.isBuffer(value) ? await ctx.store.saveAssetBuffer(ctx.projectId, {
+      filename: 'interactive-continuity.jpg', buffer: value, kind: 'image', source: 'uploaded', signal: ctx.signal,
+    }) : undefined;
+    const relativePath = asset?.relativePath ?? path.relative(project.rootDir, value as string).split(path.sep).join('/');
+    if (!isSafeRelativeAssetPath(relativePath) || !relativePath.startsWith('assets/')) fail(400, 'Invalid project reference.');
+    if (refs.some(ref => ref.relativePath === relativePath)) return;
+    refs.push({ id: asset?.id ?? randomUUID(), name: asset?.name ?? path.basename(relativePath), createdAt: asset?.createdAt ?? new Date().toISOString(), kind: 'image', relativePath, url: buildAssetUrl(ctx.projectId, relativePath),
+      role: first && request.target === 'video' ? 'first_frame' : 'reference' });
+  }
+  if (current || parent?.frame) await add(current ?? parent!.frame, true);
+  if (request.useCastReferences !== false && request.target === 'image') {
+    for (const member of castFor(ctx.story, node)) {
+      const image = await localAsset(ctx, member.referenceAssetPath, 'image');
+      if (image) await add(image, false);
+    }
+  }
+  return { prompt: composeNodeGenerationPrompt(ctx.story, node, request.prompt), refs,
+    usedParentLastFrame: Boolean(parent), parentNodeId: parent?.id };
 }

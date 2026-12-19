@@ -3685,7 +3685,7 @@ export async function createServer(
     onProjectCreated: watchCreatedProject,
   });
 
-  mountLazyInteractive(app, lazyInteractive({ store, providers: options.canAccessProject ? undefined : providers, canAccessProject: options.canAccessProject ? canReadProject : undefined }));
+  mountLazyInteractive(app, lazyInteractive({ store, providers: options.canAccessProject ? undefined : providers, hostedProviders: options.canAccessProject ? providers : undefined, canAccessProject: options.canAccessProject ? canReadProject : undefined }));
   registerExamplePreviews(app);
 
   // ==================== STATIC WEB UI & SPA FALLBACK ====================

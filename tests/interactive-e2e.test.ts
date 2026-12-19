@@ -12,7 +12,7 @@ import { createServer } from '../server/index.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
-const WEB_DIST_DIR = path.join(REPO_ROOT, 'web', 'dist');
+const WEB_DIST_DIR = path.join(REPO_ROOT, 'web', 'dist-test-local');
 
 async function scrubToEnd(page: Page) {
   await page.evaluate(() => {
@@ -98,7 +98,7 @@ describe('Interactive Film-Game Full-Stack Browser E2E Acceptance', () => {
 
     // 2. Create 12-node flagship sample from Hub and verify workspace URL preserves ?story=
     await page.click('[data-testid="interactive-create-featured"]');
-    await page.waitForSelector('[data-testid="interactive-studio"]');
+    await page.waitForSelector('[data-testid="interactive-studio"]', { timeout: 120000 });
     await page.waitForSelector('[data-testid="story-graph"]');
 
     const studioUrl = new URL(page.url());

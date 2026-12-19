@@ -1,3 +1,5 @@
+import type { ProviderService } from '../providers/store.ts';
+import { prepareHostedStoryGeneration } from './hosted-generation.ts';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { hostedApiPrefix, standaloneApiPrefix } from '../../shared/api-prefix.ts';
@@ -16,6 +18,7 @@ import {
 const params = z.object({ projectId: projectIdSchema, storyId: storyIdSchema });
 const node = z.strictObject({ nodeId: z.string().min(1) });
 const swap = node.extend({ media: mediaSchema });
+let hostedHeavyOperations = 0;
 const saved = z.union([z.strictObject({ story: storySchema }).transform(input => input.story), storySchema]);
 
 async function body(context: Context) {
@@ -50,6 +53,7 @@ function rewriteHostedUrls<T>(value: T, context: Context): T {
 export type RegisterInteractiveRoutesOptions = {
   store: ProjectStore;
   providers?: InteractiveMediaProviders;
+  hostedProviders?: ProviderService;
   service?: InteractiveStoryService;
   canAccessProject?: (c: Context, projectId: string) => boolean;
 };
@@ -73,6 +77,32 @@ export function registerInteractiveRoutes(app: Hono, opts: RegisterInteractiveRo
       await scope(context, next);
     });
   }
+  if (opts.hostedProviders) api.use('*', async (context, next) => {
+    if (!['POST', 'PUT'].includes(context.req.method)) return next();
+    const payload = await context.req.raw.clone().json().catch(() => null);
+    let manifest = payload?.manifest;
+    if (typeof manifest === 'string') { try { manifest = JSON.parse(manifest); } catch { /* schema reports malformed manifests */ } }
+    const candidate = payload?.story ?? manifest ?? payload;
+    if (typeof payload?.scriptText === 'string' && payload.scriptText.length > 100000) return context.json({ error: '故事脚本请控制在10万字符内。' }, 413);
+    if (Array.isArray(candidate?.nodes) && candidate.nodes.length > 200) return context.json({ error: '互动故事最多支持200个节点。' }, 413);
+    const expensive = context.req.method === 'POST' && !context.req.path.endsWith('/canvas-sync');
+    if (!expensive) return next();
+    if (hostedHeavyOperations >= 2) return context.json({ error: '互动工作台正在处理任务，请稍后再试。' }, 429);
+    hostedHeavyOperations++;
+    try {
+      if (context.req.path.endsWith('/render-videos')) {
+        const match = context.req.path.match(/\/projects\/([^/]+)\/interactive\/([^/]+)\/render-videos$/);
+        const { projectId, storyId } = params.parse({ projectId: match?.[1], storyId: match?.[2] });
+        const { story } = await service.getStory(projectId, storyId);
+        const selected = Array.isArray(payload?.nodeIds) ? new Set(payload.nodeIds) : undefined;
+        const nodes = story.nodes.filter(node => !selected || selected.has(node.id));
+        if (nodes.length > 20 || nodes.reduce((sum, node) => sum + node.media.durationMs, 0) > 120000) {
+          return context.json({ error: '单次预演合成请选择不超过20个节点、总时长不超过120秒。' }, 413);
+        }
+      }
+      return await next();
+    } finally { hostedHeavyOperations--; }
+  });
   api.onError((error, context) => {
     const detail = error as Error & { status?: number; code?: string; validation?: unknown };
     if (detail.code === 'EXPORT_BLOCKED') {
@@ -90,6 +120,7 @@ export function registerInteractiveRoutes(app: Hono, opts: RegisterInteractiveRo
     if (error instanceof NodeValidationError || detail.status === 400) {
       return context.json({ error: sanitizeProviderErrorMessage(error.message) || 'Invalid interactive story request.', code: 'INVALID_INPUT' }, 400);
     }
+    if (detail.status === 409) return context.json({ error: error.message, code: 'STORY_CHANGED' }, 409);
     if (detail.status === 422) return context.json({ error: error.message, code: 'INVALID_STORY' }, 422);
     if (detail.status === 503) return context.json({ error: error.message, code: 'PROVIDER_UNAVAILABLE' }, 503);
     if (detail.status === 401 || detail.status === 402 || detail.status === 403 || detail.status === 429) {
@@ -149,6 +180,13 @@ export function registerInteractiveRoutes(app: Hono, opts: RegisterInteractiveRo
     const { projectId, storyId } = params.parse(context.req.param());
     const options = renderVideosSchema.strict().parse(await body(context));
     return context.json(rewriteHostedUrls(await service.renderStoryVideos(projectId, storyId, options), context));
+  });
+  api.post(`${item}/prepare-generation`, async context => {
+    if (!opts.hostedProviders) return context.notFound();
+    const { projectId, storyId } = params.parse(context.req.param());
+    const request = generateNodeSchema.strict().parse(await body(context));
+    return context.json(await prepareHostedStoryGeneration(opts.store, service, opts.hostedProviders,
+      projectId, storyId, request, context.req.raw.signal));
   });
   api.post(`${item}/generate-node`, async context => {
     const { projectId, storyId } = params.parse(context.req.param());

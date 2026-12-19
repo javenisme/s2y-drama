@@ -183,7 +183,7 @@ export const canvasLinkSchema = z.object({
   nodeType: z.enum(['image', 'video']).optional(),
 });
 export const canvasSyncSchema = z.object({
-  nodeId: id,
+  nodeId: id, expectedCanvasId: id.optional(), expectedCanvasNodeId: id.optional(),
 });
 const maxStatesBudget = z.number().int().positive().max(100000).optional();
 export const validationSchema = z.object({ strictMedia: z.boolean().optional(), maxStatesBudget });

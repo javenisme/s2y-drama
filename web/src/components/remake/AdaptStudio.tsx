@@ -1,3 +1,5 @@
+import { HOSTED } from '@/dispike/environment';
+import { HostedLinkPreview } from './HostedLinkPreview';
 import {
   useEffect,
   useId,
@@ -1146,6 +1148,7 @@ export function AdaptStudio() {
     return () => window.clearTimeout(timer);
   }, [draft]);
 
+  const previewIsZh = useAppStore(state => state.locale).startsWith('zh');
   const link = useMemo(() => extractFirstUrl(videoUrl), [videoUrl]);
   const lookupTarget = useMemo(() => {
     if (sourceTab === 'link') {
@@ -1806,6 +1809,7 @@ export function AdaptStudio() {
                 </div>
               )}
 
+              {HOSTED && sourceTab === 'link' && <HostedLinkPreview url={link} zh={previewIsZh} />}
               {sourceTab === 'story' && (
                 <textarea
                   ref={storyRef}

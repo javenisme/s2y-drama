@@ -216,7 +216,6 @@ export function CanvasSubBar({ hostChrome = false }: { hostChrome?: boolean }) {
     && !activeJobs.some(job => job.id === (o.jobId ?? o.id))) ?? [];
   const totalRunningCount = activeJobCount + activeAgentTasks.length;
 
-  const isZh = locale === 'zh-CN';
   const exportHint = isZh ? '请先在画布中添加节点' : 'Add a node to the canvas first';
   const qCopy = queueCopy[locale];
   const localizeJobKind = (kind: WorkflowJob['kind']): string => qCopy.jobKind[kind] ?? kind;

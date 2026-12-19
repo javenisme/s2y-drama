@@ -739,6 +739,8 @@ export interface StoryCanvasLinkResult {
 
 export interface StoryCanvasSyncRequest {
   nodeId: string;
+  expectedCanvasId?: string;
+  expectedCanvasNodeId?: string;
 }
 
 export interface StoryCanvasSyncResult {
