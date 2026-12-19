@@ -50,6 +50,8 @@ export async function archiveEntries(zip: ZipFile) {
         ((entry.externalFileAttributes >>> 16) & 0xf000) === 0xa000) {
       throw new Error('Unsafe path in archive: ' + name);
     }
+    // Only this project may populate its URL-keyed cache, never an imported bundle.
+    if (/^assets\/\.template-media(?:\/|$)/i.test(name)) continue;
     files.set(name, entry);
   }
   return files;

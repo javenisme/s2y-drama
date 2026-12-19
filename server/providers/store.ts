@@ -1,3 +1,4 @@
+import { configuredModelDefaults, effectiveModelDefaults, recordModelChoices } from './model-preferences.ts';
 import { API_ENV, desktopEnvironment } from '../../shared/api-environment.ts';
 import {
   extractConfigUiPreferences,
@@ -149,6 +150,7 @@ export interface OpenTvConfigFile {
   providers?: ProviderConfig[];
   customAgents?: CustomAgentConfig[];
   settings?: UserSettingsConfig;
+  explicitModelDefaults?: UserSettingsConfig['defaultModels'];
   uiPreferenceSources?: UiPreferenceSources;
   openDesignWorkspaceByUser?: Record<string, string>;
   [key: string]: unknown;
@@ -946,12 +948,7 @@ export class ProviderService {
         : true;
     return {
       defaultAgent: normalizeDefaultAgent(s.defaultAgent),
-      defaultModels: {
-        text: s.defaultModels?.text ?? DEFAULT_MODEL_BY_MODALITY.text,
-        image: s.defaultModels?.image ?? DEFAULT_MODEL_BY_MODALITY.image,
-        video: s.defaultModels?.video ?? DEFAULT_MODEL_BY_MODALITY.video,
-        audio: s.defaultModels?.audio ?? DEFAULT_MODEL_BY_MODALITY.audio,
-      },
+      defaultModels: effectiveModelDefaults(s.defaultModels),
       permissionMode: validPermissionMode(s.permissionMode) ?? 'auto',
       followUpBehavior: s.followUpBehavior ?? 'steer',
       autoGenerateMultimodal: s.autoGenerateMultimodal ?? true,
@@ -961,6 +958,11 @@ export class ProviderService {
       customAgentModels: s.customAgentModels ?? {},
       ...uiPrefs,
     };
+  }
+
+  async getConfiguredModelDefaults() {
+    const { config } = await this.readConfigFileState();
+    return configuredModelDefaults(config.settings?.defaultModels, config.explicitModelDefaults);
   }
 
   async getUserSettings(): Promise<UserSettingsConfig> {
@@ -1044,12 +1046,7 @@ export class ProviderService {
           : true;
       const merged: UserSettingsConfig = {
         defaultAgent: normalizeDefaultAgent(patch.defaultAgent ?? prev.defaultAgent),
-        defaultModels: {
-          text: patch.defaultModels?.text ?? prev.defaultModels?.text ?? DEFAULT_MODEL_BY_MODALITY.text,
-          image: patch.defaultModels?.image ?? prev.defaultModels?.image ?? DEFAULT_MODEL_BY_MODALITY.image,
-          video: patch.defaultModels?.video ?? prev.defaultModels?.video ?? DEFAULT_MODEL_BY_MODALITY.video,
-          audio: patch.defaultModels?.audio ?? prev.defaultModels?.audio ?? DEFAULT_MODEL_BY_MODALITY.audio,
-        },
+        defaultModels: effectiveModelDefaults(prev.defaultModels, patch.defaultModels),
         permissionMode: validPermissionMode(patch.permissionMode) ?? validPermissionMode(prev.permissionMode) ?? 'auto',
         followUpBehavior: patch.followUpBehavior ?? prev.followUpBehavior ?? 'steer',
         autoGenerateMultimodal:
@@ -1074,6 +1071,7 @@ export class ProviderService {
       } else {
         delete nextConfig.uiPreferenceSources;
       }
+      if (patch.defaultModels) nextConfig.explicitModelDefaults = recordModelChoices(prev.defaultModels, cfg.explicitModelDefaults, patch.defaultModels);
       return nextConfig;
     });
     return nextSettings ?? this.getUserSettings();

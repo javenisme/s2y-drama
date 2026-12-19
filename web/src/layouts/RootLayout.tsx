@@ -16,6 +16,7 @@ import { BillingProvider } from '../components/billing/Billing';
 import { ProjectActionsProvider } from '../components/chrome/ProjectActions';
 import { ProjectTabBar } from '../components/chrome/ProjectTabBar';
 import { LazyBoundary } from '../components/common/RouteBoundary';
+import { CanvasDraftRecovery } from '../components/chrome/CanvasDraftRecovery';
 import { LazyModalHost } from '../components/modals/LazyModalHost';
 import { registerAppNavigate } from '../router/navigation';
 import { buildWorkspacePath, homeTabToPath, pathToHomeTab } from '../router/paths';
@@ -25,7 +26,11 @@ import { markCanvasPendingTemplateLayout } from '../components/canvas/useTemplat
 import { ACCOUNT_CHANGE_KEY, confirmCanvasLeave, useAppStore, type HomeTab } from '../store/useAppStore';
 import { useRuntimeConfig } from '../store/useRuntimeConfig';
 import { useI18n } from '../store/useI18n';
+import { templateMediaMessage } from '../i18n/template-media';
+import { registerTemplateMediaMessage } from '../utils/errorDisplay';
 import { isHostChromeMode } from '../utils/hostChrome';
+
+registerTemplateMediaMessage(templateMediaMessage);
 
 const HOST_HOME_VIEWS = new Set<HomeTab>([
   'home',
@@ -496,6 +501,7 @@ export function RootLayout() {
       </ProjectActionsProvider>
 
       <LazyModalHost />
+      {!hosted && <CanvasDraftRecovery />}
 
       {toasts.length > 0 && (
         <div

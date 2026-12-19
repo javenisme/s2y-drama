@@ -198,8 +198,8 @@ export const VideoEditorWorkbench: React.FC<VideoEditorWorkbenchProps> = ({ node
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState(0);
   const [latestRender, setLatestRender] = useState<AssetItem | null>(null);
-  const [subtitleStyles, setSubtitleStyles] = useState<Record<string, SubtitleStyleKind>>({});
-  const [defaultSubtitleStyle, setDefaultSubtitleStyle] = useState<SubtitleStyleKind>('classic');
+  const subtitleStyles = Object.fromEntries(timeline.subtitles.filter(s => s.style).map(s => [s.id, s.style!])) as Record<string, SubtitleStyleKind>;
+  const defaultSubtitleStyle = timeline.defaultSubtitleStyle ?? 'classic';
 
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1374,10 +1374,8 @@ export const VideoEditorWorkbench: React.FC<VideoEditorWorkbenchProps> = ({ node
             subtitleStyles={subtitleStyles}
             defaultSubtitleStyle={defaultSubtitleStyle}
             onChangeTimeline={handleChangeTimeline}
-            onChangeSubtitleStyle={(subId, st) =>
-              setSubtitleStyles((prev) => ({ ...prev, [subId]: st }))
-            }
-            onChangeDefaultSubtitleStyle={setDefaultSubtitleStyle}
+            onChangeSubtitleStyle={(subId, style) => handleChangeTimeline({ ...timeline, subtitles: timeline.subtitles.map(cue => cue.id === subId ? { ...cue, style } : cue) })}
+            onChangeDefaultSubtitleStyle={(style) => handleChangeTimeline({ ...timeline, defaultSubtitleStyle: style, subtitles: timeline.subtitles.map(cue => ({ ...cue, style })) })}
             onSelect={setSelection}
           />
         </aside>

@@ -67,6 +67,7 @@ async function createQuotaFixture(t: TestContext, opts: QuotaFixtureOptions = {}
     uploadPuts: 0,
     uploadCommits: 0,
     imageTasks: 0,
+    imagePollUnauthorized: false,
     onVideoAccepted: undefined as ((taskId: string, prompt: string) => void) | undefined,
     onImageSubmitted: undefined as (() => void) | undefined,
     logout: async () => {
@@ -197,6 +198,7 @@ async function createQuotaFixture(t: TestContext, opts: QuotaFixtureOptions = {}
     }
 
     if (req.method === 'GET' && /^\/api\/v1\/media\/images\/tasks\/[^/]+$/.test(url)) {
+      if (state.imagePollUnauthorized) return json({}, 401);
       if (state.holdImageCompletion) {
         return json({ status: 'running' });
       }
@@ -1215,4 +1217,19 @@ test('OPEND-7395 review: batchCount > 1 clears videoTask/runningStartedAt when q
     idempotencyKey: 'batch-guarded-2',
   });
   assert.equal(followUp.job.status, 'completed');
+});
+
+
+test('external MCP retains the receipt after image poll 401', async t => {
+  const { studio, state } = await createQuotaFixture(t, {});
+  state.imagePollUnauthorized = true;
+  const { project, canvas } = await studio.store.createProject({ name: 'Image polling' });
+  await studio.store.addNode(project.id, canvas.id, { id: 'img', type: 'image', data: {
+    model: 'opendesign:nano-banana-3', providerId: 'opendesign-account', prompt: 'blue' }, });
+  const run = (idempotencyKey: string) => studio.executor.runNode(project.id, canvas.id, 'img', {
+    guarded: true, idempotencyKey,
+  });
+  await assert.rejects(run('first'), (e: unknown) => e instanceof OpenDesignMediaError && e.status === 401);
+  await assert.rejects(run('fresh'), /result is unknown/);
+  assert.equal(state.imageTasks, 1);
 });

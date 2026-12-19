@@ -96,13 +96,13 @@ async function loadCanvasStore(t: TestContext) {
   });
   Object.assign(globalThis, {
     document: { documentElement: { setAttribute() {}, style: {} } },
-    window: { matchMedia: () => ({ matches: false }), setTimeout() {}, clearTimeout() {} },
+    window: { confirm: () => true, matchMedia: () => ({ matches: false }), setTimeout() {}, clearTimeout() {} },
   });
   const { useAppStore, initializeStore } = await server.ssrLoadModule('/src/store/useAppStore.ts');
   session = initializeStore({ get: () => null, set() {} });
-  const { api } = await server.ssrLoadModule('/src/api/client.ts');
+  const { api, ApiError } = await server.ssrLoadModule('/src/api/client.ts');
   const { canvasSaves } = await server.ssrLoadModule('/src/store/canvasSaves.ts');
-  return { useAppStore, api, canvasSaves };
+  return { useAppStore, api, canvasSaves, ApiError, server };
 }
 
 test('OPEND-7279: deleting selected edges saves one undoable edit and keeps unrelated edges', async context => {
@@ -253,3 +253,609 @@ test('OPEND-7395 review: updateJob retains all active queued/running jobs beyond
   assert.equal(active.length, 34, 'all 34 active queued/running jobs must stay visible');
   assert.equal(finished.length, 30, 'finished history stays capped at 30');
 });
+
+test('confirming discard never removes an edit made after the prompt opened', async () => {
+  const saves = createCanvasSaves();
+  saves.enqueue('p:a', async () => { throw new Error('offline'); });
+  const opened = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<boolean>();
+  const leaving = saves.canLeave(() => {
+    opened.resolve();
+    return answer.promise;
+  });
+  await opened.promise;
+  let saved = false;
+  saves.enqueue('p:a', async () => { saved = true; });
+  answer.resolve(true);
+  assert.equal(await leaving, false);
+  assert.ok(saves.hasUnsavedChanges('p:a'));
+  await saves.flushAll();
+  assert.ok(saved);
+});
+
+test('only the latest successful save or an explicit discard retires its draft', async () => {
+  const saves = createCanvasSaves();
+  const cleared: string[] = [];
+  const first = Promise.withResolvers<void>();
+  saves.enqueue('p:a', () => first.promise, () => cleared.push('old'));
+  const saving = saves.flush('p:a');
+  saves.enqueue('p:a', async () => { throw new Error('offline'); }, () => cleared.push('pending'));
+  first.resolve();
+  await saving;
+  assert.equal(cleared.length, 0);
+  assert.equal(await saves.canLeave(() => false), false);
+  assert.equal(cleared.length, 0);
+  assert.equal(await saves.canLeave(() => true), true);
+  assert.deepEqual(cleared, ['pending']);
+  saves.enqueue('q:a', async () => {}, () => cleared.push('saved'));
+  await saves.flushAll();
+  assert.deepEqual(cleared, ['pending', 'saved']);
+});
+
+test('native leave retires only the drafts from a failed flush after the document actually departs', async () => {
+  const saves = createCanvasSaves();
+  const cleared: string[] = [];
+  const fail = async () => { throw new Error('offline'); };
+  saves.enqueue('p:a', fail, () => cleared.push('discarded'));
+  saves.nativePageHide();
+  assert.equal(cleared.length, 0);
+  assert.equal(await saves.flushForNativeLeave(), false);
+  assert.equal(cleared.length, 0);
+  saves.enqueue('q:a', fail, () => cleared.push('newer'));
+  saves.nativePageHide();
+  assert.deepEqual(cleared, ['discarded']);
+  await saves.canLeave(() => true);
+});
+
+test('undo and redo restore canvas-level fields after recovery across revisions', async t => {
+  const { useAppStore, api, canvasSaves } = await loadCanvasStore(t);
+  const current = { id: 'a', projectId: 'p', revision: 'r2', name: 'Saved', nodes: [], edges: [] };
+  const edited = { ...current, name: 'Edited', revision: 'r1', consistencyLock: { locked: true, characterIds: [] } };
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => doc;
+  useAppStore.setState({
+    activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': current },
+    accountStatus: { signedIn: false }, projects: [{ id: 'p', rootDir: '/films' }],
+  });
+  const state = useAppStore.getState();
+  assert.ok(state.restoreCanvasDraft(['local', '/films', 'p', 'a', 'writer'], { canvas: edited, past: [], future: [] }, current));
+  state.undo();
+  assert.equal(state.getActiveCanvas().name, 'Saved');
+  assert.equal(state.getActiveCanvas().consistencyLock, undefined);
+  state.redo();
+  assert.equal(state.getActiveCanvas().name, 'Edited');
+  assert.ok(state.getActiveCanvas().consistencyLock.locked);
+  await canvasSaves.flushAll();
+});
+
+test('undo after a 409 rebase preserves remote additions in the recovery history', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [], edges: [] };
+  const remote = { ...base, revision: 'two', nodes: [{ id: 'remote', type: 'text', data: {}, position: { x: 0, y: 0 } }] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  state.pushHistorySnapshot();
+  useAppStore.setState({ canvases: { 'p:a': { ...base, name: 'Edited' } } });
+  api.getCanvas = async () => remote;
+  let attempts = 0;
+  api.saveCanvas = async () => {
+    if (!attempts++) throw new ApiError('conflict', 409);
+    throw new Error('offline');
+  };
+  await state.saveActiveCanvas(true);
+  assert.equal(canvasSaves.status(), 'error');
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => doc;
+  state.undo();
+  await canvasSaves.flushAll();
+  assert.deepEqual(state.getActiveCanvas().nodes, remote.nodes);
+  assert.equal(state.getActiveCanvas().name, base.name);
+});
+
+test('a lost deletion response followed by Undo survives a live 409 retry', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const node = { id: 'undo-me', type: 'text', data: {}, position: { x: 0, y: 0 } };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [node], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  state.setNodes([], true, true);
+  let disk: CanvasDocument;
+  let attempts = 0;
+  api.getCanvas = async () => disk;
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (!attempts++) {
+      disk = { ...doc, revision: 'two' };
+      throw new TypeError('connection reset after commit');
+    }
+    if (doc.revision !== disk.revision) throw new ApiError('conflict', 409);
+    disk = { ...doc, revision: 'three' };
+    return disk;
+  };
+  assert.equal(await canvasSaves.flushAll(), false);
+  state.undo();
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.deepEqual(disk!.nodes, [node]);
+  assert.equal(attempts, 3);
+});
+
+test('a lost response and a concurrent job preserve both Undo and the new output on retry', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const a = { id: 'restored', type: 'text', data: {}, position: { x: 0, y: 0 } };
+  const b = { ...a, id: 'job', data: { prompt: 'before', outputText: 'old' } };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [a, b], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  state.setNodes([{ ...b, data: { ...b.data, prompt: 'temporary' } }], true, true);
+  const latest = { ...base, revision: 'two', nodes: [{ ...b, data: { prompt: 'temporary', outputText: 'new' } }] };
+  api.getCanvas = async () => latest;
+  let attempts = 0;
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (!attempts++) throw new TypeError('connection reset after commit');
+    if (doc.revision !== latest.revision) throw new ApiError('conflict', 409);
+    return doc;
+  };
+  assert.equal(await canvasSaves.flushAll(), false);
+  state.undo();
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.deepEqual(state.getActiveCanvas().nodes, [a, { ...b, data: { prompt: 'before', outputText: 'new' } }]);
+});
+
+test('native page departure after a flush timeout marks the draft for discard before late PUT failure', async () => {
+  const saves = createCanvasSaves();
+  const put = Promise.withResolvers<void>();
+  let marked = false;
+  saves.enqueue('p:a', () => put.promise, departing => { if (departing) marked = true; });
+  const flush = saves.flushForNativeLeave();
+  saves.nativePageHide();
+  put.reject(new Error('timeout'));
+  await flush;
+  await saves.canLeave(() => true);
+  assert.ok(marked);
+});
+
+test('Undo of a later committed edit survives an earlier failed PUT and a lost response', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const a = { id: 'first', type: 'text', data: {}, position: { x: 0, y: 0 } };
+  const b = { ...a, id: 'second' };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  let disk: CanvasDocument;
+  let attempts = 0;
+  api.getCanvas = async () => disk;
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (++attempts === 1) throw new TypeError('offline');
+    if (attempts === 2) {
+      disk = { ...doc, revision: 'two' };
+      throw new TypeError('connection reset after commit');
+    }
+    if (doc.revision !== disk.revision) throw new ApiError('conflict', 409);
+    return disk = { ...doc, revision: 'three' };
+  };
+  state.setNodes([a], true, true);
+  assert.equal(await canvasSaves.flushAll(), false);
+  state.setNodes([a, b], true, true);
+  assert.equal(await canvasSaves.flushAll(), false);
+  state.undo();
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.deepEqual(disk!.nodes, [a]);
+});
+
+test('a rejected delete followed by a failed conflict read cannot undo a remote deletion', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const a = { id: 'deleted', type: 'text', data: {}, position: { x: 0, y: 0 } };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [a], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  let reads = 0;
+  api.getCanvas = async () => {
+    if (!reads++) throw new TypeError('offline');
+    return { ...base, nodes: [], revision: 'two' };
+  };
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (doc.revision === base.revision) throw new ApiError('conflict', 409);
+    return doc;
+  };
+  state.setNodes([], true, true);
+  assert.equal(await canvasSaves.flushAll(), false);
+  state.undo();
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.deepEqual(state.getActiveCanvas().nodes, []);
+});
+
+test('a 403 cannot make Undo resurrect a node deleted by another writer', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const a = { id: 'deleted', type: 'text', data: {}, position: { x: 0, y: 0 } };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [a], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  let attempts = 0;
+  api.getCanvas = async () => ({ ...base, nodes: [], revision: 'two' });
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (!attempts++) throw new ApiError('denied', 403);
+    if (doc.revision === base.revision) throw new ApiError('conflict', 409);
+    return doc;
+  };
+  state.setNodes([], true, true);
+  assert.equal(await canvasSaves.flushAll(), false);
+  state.undo();
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.deepEqual(state.getActiveCanvas().nodes, []);
+});
+
+test('a retry that finds its own commit on disk preserves earlier undo entries', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const a = { id: 'first', type: 'text', data: {}, position: { x: 0, y: 0 } };
+  const b = { ...a, id: 'second' };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  let disk: CanvasDocument | undefined;
+  api.getCanvas = async () => disk;
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (!disk) {
+      disk = { ...doc, revision: 'two', updatedAt: 'later' };
+      throw new TypeError('connection reset after commit');
+    }
+    if (doc.revision !== disk.revision) throw new ApiError('conflict', 409);
+    return disk = { ...doc, revision: 'three' };
+  };
+  state.setNodes([a], true, true);
+  state.setNodes([a, b], true, true);
+  assert.equal(await canvasSaves.flushAll(), false);
+  assert.equal(await canvasSaves.flushAll(), true);
+  state.undo();
+  assert.deepEqual(state.getActiveCanvas().nodes, [a]);
+  state.undo();
+  assert.deepEqual(state.getActiveCanvas().nodes, []);
+  await canvasSaves.flushAll();
+});
+
+test('extended offline editing cannot evict the lost ACK for an undone deletion', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const a = { id: 'restored', type: 'text', data: {}, position: { x: 0, y: 0 } };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [a], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  let disk: CanvasDocument | undefined;
+  let offline = true;
+  api.getCanvas = async () => {
+    if (offline) throw new TypeError('offline');
+    return disk;
+  };
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (!disk) disk = { ...doc, revision: 'two' };
+    if (offline) throw new TypeError('offline');
+    if (doc.revision !== disk.revision) throw new ApiError('conflict', 409);
+    return disk = { ...doc, revision: 'three' };
+  };
+  state.setNodes([], true, true);
+  assert.equal(await canvasSaves.flushAll(), false);
+  state.undo();
+  for (let index = 0; index < 8; index++) {
+    state.setNodes([a, { ...a, id: 'edit-' + index }], true, true);
+    assert.equal(await canvasSaves.flushAll(), false);
+  }
+  offline = false;
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.deepEqual(disk!.nodes.map(node => node.id), ['restored', 'edit-7']);
+});
+
+test('a failed account bootstrap warns once without blocking a standalone save', async t => {
+  const { useAppStore, api } = await loadCanvasStore(t);
+  const doc = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [], edges: [] };
+  const warnings: string[] = [];
+  useAppStore.setState({
+    activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': doc },
+    bootstrapped: true, accountStatus: null, projects: [{ id: 'p', rootDir: '/films' }],
+    locale: 'en-US', pushToast: (message: string) => warnings.push(message),
+  });
+  let saves = 0;
+  api.saveCanvas = async (_: string, canvas: CanvasDocument) => { saves++; return canvas; };
+  await useAppStore.getState().saveActiveCanvas(true);
+  await useAppStore.getState().saveActiveCanvas(true);
+  for (let i = 0; i < 100 && !warnings.length; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(saves, 2);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /Local recovery is unavailable/);
+});
+
+test('ambiguous Undo asks before overwriting a deletion by another writer', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const a = { id: 'deleted', type: 'text', data: {}, position: { x: 0, y: 0 } };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [a], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base }, locale: 'en-US' });
+  const state = useAppStore.getState();
+  const prompts: string[] = [];
+  window.confirm = message => { prompts.push(String(message)); return false; };
+  let attempts = 0;
+  api.getCanvas = async () => ({ ...base, nodes: [], revision: 'two' });
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (!attempts++) throw new TypeError('offline');
+    if (doc.revision === base.revision) throw new ApiError('conflict', 409);
+    return doc;
+  };
+  state.setNodes([], true, true);
+  assert.equal(await canvasSaves.flushAll(), false);
+  state.undo();
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /last save/i);
+  assert.deepEqual(state.getActiveCanvas().nodes, []);
+});
+
+test('missing secure-context UUID support still enqueues and saves the edit', async t => {
+  const { useAppStore, api, canvasSaves } = await loadCanvasStore(t);
+  const doc = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [], edges: [] };
+  useAppStore.setState({
+    activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': doc },
+    bootstrapped: true, accountStatus: { signedIn: false }, projects: [{ id: 'p', rootDir: '/films' }],
+  });
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto')!;
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: {} });
+  t.after(() => Object.defineProperty(globalThis, 'crypto', original));
+  let saves = 0;
+  api.saveCanvas = async (_: string, canvas: CanvasDocument) => { saves++; return canvas; };
+  await useAppStore.getState().saveActiveCanvas();
+  assert.equal(canvasSaves.hasUnsavedChanges(), true);
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.equal(saves, 1);
+});
+
+test('keeping disk after a lost addition response preserves a background output on that node', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const a = { id: 'added', type: 'text', data: { prompt: 'hello' }, position: { x: 0, y: 0 } };
+  const latest = { ...a, data: { ...a.data, outputText: 'new result' } };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  window.confirm = () => false;
+  let attempts = 0;
+  api.getCanvas = async () => ({ ...base, revision: 'two', nodes: [latest] });
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (!attempts++) throw new TypeError('response lost');
+    if (doc.revision === base.revision) throw new ApiError('conflict', 409);
+    return doc;
+  };
+  state.setNodes([a], true, true);
+  assert.equal(await canvasSaves.flushAll(), false);
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.deepEqual(state.getActiveCanvas().nodes, [latest]);
+});
+
+test('choosing disk for an ambiguous deletion also keeps conflicting prompt edits and lets Undo recover local work', async t => {
+  const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+  const a = { id: 'deleted', type: 'text', data: {}, position: { x: 0, y: 0 } };
+  const b = { ...a, id: 'changed', data: { prompt: 'original' } };
+  const base = { projectId: 'p', id: 'a', name: 'Scene', revision: 'one', nodes: [a, b], edges: [] };
+  const local = [a, { ...b, data: { prompt: 'local' } }];
+  const remote = [{ ...b, data: { prompt: 'remote' } }];
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': base } });
+  const state = useAppStore.getState();
+  window.confirm = () => false;
+  let attempts = 0;
+  api.getCanvas = async () => ({ ...base, revision: 'two', nodes: remote });
+  api.saveCanvas = async (_: string, doc: CanvasDocument) => {
+    if (!attempts++) throw new TypeError('response lost');
+    if (doc.revision === base.revision) throw new ApiError('conflict', 409);
+    return doc;
+  };
+  state.setNodes([b], true, true);
+  assert.equal(await canvasSaves.flushAll(), false);
+  state.undo();
+  state.setNodes(local, true, true);
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.deepEqual(state.getActiveCanvas().nodes, remote);
+  state.undo();
+  assert.deepEqual(state.getActiveCanvas().nodes, local);
+  await canvasSaves.flushAll();
+});
+
+test('an async discard prompt cannot clear a retry that started while loading the prompt', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const saves = createCanvasSaves();
+  const opened = Promise.withResolvers<void>();
+  const prompt = Promise.withResolvers<() => boolean>();
+  const retry = Promise.withResolvers<void>();
+  let attempts = 0;
+  let prompted = false;
+  saves.enqueue('p:a', async () => {
+    if (!attempts++) throw new Error('offline');
+    return retry.promise;
+  });
+  const leaving = saves.canLeave(() => { opened.resolve(); return prompt.promise; });
+  await opened.promise;
+  t.mock.timers.tick(1000);
+  assert.equal(attempts, 2);
+  prompt.resolve(() => { prompted = true; return true; });
+  assert.equal(await leaving, false);
+  assert.equal(prompted, false);
+  assert.ok(saves.hasUnsavedChanges());
+  retry.resolve();
+  assert.equal(await saves.flushAll(), true);
+});
+
+test('a newer edit without storage capability still retires the preceding draft on ACK', async () => {
+  const saves = createCanvasSaves();
+  const cleared: string[] = [];
+  saves.enqueue('p:a', async () => {}, () => cleared.push('previous'));
+  saves.enqueue('p:a', async () => {});
+  await saves.flushAll();
+  assert.deepEqual(cleared, ['previous']);
+});
+
+test('transient upload state cannot acknowledge an unsent edit or leak into the PUT', async t => {
+  const { useAppStore, api, canvasSaves } = await loadCanvasStore(t);
+  const node = { id: 'n', type: 'stage3d', position: { x: 0, y: 0 }, data: { prompt: 'old' } };
+  const doc = { projectId: 'p', id: 'a', name: 'Stage', revision: 'one', nodes: [node], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': doc } });
+  const writes: CanvasDocument[] = [];
+  api.saveCanvas = async (_: string, canvas: CanvasDocument) => {
+    writes.push(canvas);
+    return { ...canvas, revision: 'two' };
+  };
+  const state = useAppStore.getState();
+  state.updateNode('n', { prompt: 'edited' });
+  state.updateNode('n', { uploadState: 'uploading' }, false);
+  assert.equal(await canvasSaves.flushAll(), true);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].nodes[0].data.prompt, 'edited');
+  assert.equal(writes[0].nodes[0].data.uploadState, undefined);
+  assert.equal(state.getActiveCanvas().nodes[0].data.uploadState, 'uploading');
+  assert.equal(state.getActiveCanvas().revision, 'two');
+});
+
+test('an unrelated replacement cannot retire or replay the captured edit', async t => {
+  const { useAppStore, api, canvasSaves } = await loadCanvasStore(t);
+  const doc = { projectId: 'p', id: 'a', name: 'Stage', revision: 'one', nodes: [], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': doc } });
+  let calls = 0;
+  api.saveCanvas = async () => { calls++; return doc; };
+  await useAppStore.getState().saveActiveCanvas();
+  useAppStore.setState({ canvases: { 'p:a': { ...doc, revision: 'two' } } });
+  const ok = await canvasSaves.flushAll();
+  await canvasSaves.canLeave(() => true);
+  assert.equal(ok, false);
+  assert.equal(calls, 0);
+});
+
+test('a viewport-only ACK advances the base for the next edit with the same revision', async t => {
+  const { useAppStore, api, server } = await loadCanvasStore(t);
+  const { canvasBase } = await server.ssrLoadModule('/src/store/canvasBase.ts');
+  const doc = { projectId: 'p', id: 'a', name: 'Stage', revision: 'one', nodes: [], edges: [] };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': doc } });
+  const moved = { ...doc, viewport: { x: 1, y: 2, zoom: 1 } };
+  useAppStore.setState({ canvases: { 'p:a': moved } });
+  api.saveCanvas = async () => ({ ...moved });
+  await useAppStore.getState().saveActiveCanvas(true);
+  useAppStore.setState({ canvases: { 'p:a': { ...moved, name: 'Edited' } } });
+  assert.deepEqual(canvasBase(useAppStore.getState().getActiveCanvas()), moved);
+});
+
+for (const conflict of [false, true]) {
+  test('upload progress stays local across ' + (conflict ? 'a 409 conflict read' : 'an earlier save ACK'), async t => {
+    const { useAppStore, api, canvasSaves, ApiError } = await loadCanvasStore(t);
+    const node = { id: 'n', type: 'stage3d', position: { x: 0, y: 0 }, data: { prompt: 'old' } };
+    const doc = { projectId: 'p', id: 'a', name: 'Stage', revision: 'one', nodes: [node], edges: [] };
+    useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': doc } });
+    const writes: CanvasDocument[] = [];
+    const gate = Promise.withResolvers<void>();
+    const read = Promise.withResolvers<void>();
+    const remote = { ...doc, name: 'New name', revision: 'two' };
+    api.getCanvas = async () => { read.resolve(); await gate.promise; return remote; };
+    api.saveCanvas = async (_: string, canvas: CanvasDocument) => {
+      writes.push(canvas);
+      if (writes.length === 1) {
+        if (conflict) throw new ApiError('conflict', 409);
+        await gate.promise;
+        return { ...canvas, name: remote.name, revision: remote.revision };
+      }
+      return { ...canvas, revision: 'three' };
+    };
+    const state = useAppStore.getState();
+    state.updateNode('n', { prompt: conflict ? 'edited' : 'first' });
+    const saving = canvasSaves.flushAll();
+    if (conflict) await read.promise;
+    else state.updateNode('n', { prompt: 'edited' });
+    state.updateNode('n', { uploadState: 'uploading' }, false);
+    gate.resolve();
+    const ok = await saving;
+    if (!ok) await canvasSaves.canLeave(() => true);
+    assert.equal(ok, true);
+    assert.equal(writes.length, 2);
+    assert.equal(writes[1].nodes[0].data.prompt, 'edited');
+    assert.equal(writes[1].nodes[0].data.uploadState, undefined);
+    assert.equal(writes[1].revision, 'two');
+    assert.equal(writes[1].name, remote.name);
+    assert.equal(state.getActiveCanvas().nodes[0].data.uploadState, 'uploading');
+    assert.equal(state.getActiveCanvas().revision, 'three');
+  });
+}
+
+test('native discard covers the last failed edit drained before confirmation', async () => {
+  const saves = createCanvasSaves();
+  const first = Promise.withResolvers<void>();
+  const cleared: string[] = [];
+  saves.enqueue('p:a', () => first.promise, () => cleared.push('first'));
+  const leaving = saves.flushForNativeLeave();
+  saves.enqueue('p:a', async () => { throw new Error('offline'); }, () => cleared.push('last'));
+  first.resolve();
+  assert.equal(await leaving, false);
+  saves.nativePageHide();
+  assert.deepEqual(cleared, ['last']);
+  await saves.canLeave(() => true);
+});
+
+test('a same-revision remote refresh becomes the base for subsequent canvas edits', async t => {
+  const { useAppStore, server } = await loadCanvasStore(t);
+  const { canvasBase } = await server.ssrLoadModule('/src/store/canvasBase.ts');
+  const doc = { projectId: 'p', id: 'a', name: 'Stage', revision: 'one', nodes: [], edges: [], updatedAt: '1' };
+  useAppStore.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': doc }, refreshCanvasMediaHealth: async () => {} });
+  const moved = { ...doc, viewport: { x: 15, y: 5, zoom: 2 }, updatedAt: '2' };
+  useAppStore.getState().handleAppEvent({ type: 'canvas:updated', projectId: 'p', canvasId: 'a', payload: { canvas: moved } });
+  useAppStore.setState({ canvases: { 'p:a': { ...moved, name: 'Edited' } } });
+  assert.equal(canvasBase(useAppStore.getState().getActiveCanvas()), moved);
+});
+
+test('the approved native discard waits for every affected canvas', async () => {
+  const saves = createCanvasSaves();
+  const pending = Promise.withResolvers<void>();
+  const fail = async () => { throw new Error('offline'); };
+  saves.enqueue('p:a', fail, () => pending.promise);
+  saves.enqueue('p:b', fail, async () => {});
+  await saves.flushForNativeLeave();
+  let done = false;
+  const discard = Promise.resolve(saves.nativePageHide()).then(() => { done = true; });
+  await setImmediate();
+  assert.equal(done, false);
+  pending.resolve();
+  await discard;
+  assert.equal(done, true);
+  await saves.canLeave(() => true);
+});
+
+
+for (const outputText of ['', 'previous take']) {
+  test('cancelled text run accepts delayed terminal revision before first retry: ' + (outputText || 'fresh'), async t => {
+    const { useAppStore: store, api, server, ApiError, canvasSaves } = await loadCanvasStore(t);
+    const { JobCancelledError } = await server.ssrLoadModule('/src/api/client.ts');
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-01T00:00:00.000Z') });
+    const data = { label: 'Text', nodeType: 'text', prompt: 'Write', model: 'local-agent/dsh',
+      providerId: 'local-agent', status: outputText ? 'completed' : 'idle', outputText };
+    const node = { id: 'n', type: 'text', position: { x: 0, y: 0 }, data };
+    const doc = { projectId: 'p', id: 'a', name: 'Scene', revision: 'initial',
+      updatedAt: '2026-01-01T00:00:00.000Z', nodes: [node], edges: [] };
+    const terminal = { ...doc, revision: 'cancelled', updatedAt: '2026-01-01T00:00:02.000Z',
+      nodes: [{ ...node, data: { ...data, lastJobId: 'j', lastDurationMs: 900 } }] };
+    const calls: string[] = [];
+    const toasts: string[] = [];
+    store.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': doc },
+      localAgents: [{ id: 'dsh', installed: true }], locale: 'en-US',
+      pushToast: (msg: string) => toasts.push(msg), refreshCanvasMediaHealth: async () => {},
+      refreshProjects: async () => {}, refreshProjectAssets: async () => {} });
+    const state = store.getState();
+    api.getCanvas = async () => terminal;
+    api.saveCanvas = async (_: string, canvas: CanvasDocument) => {
+      calls.push('PUT ' + canvas.revision);
+      if (canvas.revision === 'running') throw new ApiError('Conflict', 409);
+      return { ...canvas, revision: canvas.revision + '-ack' };
+    };
+    api.runNode = async (...args: unknown[]) => {
+      calls.push('run ' + args[4]);
+      if (args[4] === 'initial-ack') {
+        state.handleAppEvent({ type: 'canvas:updated', projectId: 'p', canvasId: 'a', payload: { canvas: {
+          ...doc, revision: 'running', updatedAt: '2026-01-01T00:00:01.000Z',
+          nodes: [{ ...node, data: { ...data, status: 'running', lastJobId: 'j' } }],
+        } } });
+        t.mock.timers.tick(3000);
+        throw new JobCancelledError();
+      }
+      return {};
+    };
+    await state.runNode('n');
+    // Polling can observe cancellation after disk commit but before SSE delivery.
+    state.handleAppEvent({ type: 'node:updated', projectId: 'p', canvasId: 'a', nodeId: 'n', payload: { node: terminal.nodes[0] } });
+    state.handleAppEvent({ type: 'canvas:updated', projectId: 'p', canvasId: 'a', payload: { canvas: terminal } });
+    await state.runNode('n');
+    assert.deepEqual(calls, ['PUT initial', 'run initial-ack', 'PUT cancelled', 'run cancelled-ack'], toasts.join('\n'));
+    assert.equal(canvasSaves.hasUnsavedChanges(), false);
+  });
+}

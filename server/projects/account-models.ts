@@ -6,6 +6,7 @@ import {
   missingAccountRequirement,
   requiresSpecializedModel,
   resolveUnsupportedMediaFallback,
+  templateReferenceCount,
 } from '../../shared/account-models.ts';
 import { isArkProvider, missingArkKey, requiresCompatibleKey } from '../../shared/compatible-provider.ts';
 import { compatibleImageSpec } from '../../shared/ark-image.ts';
@@ -78,10 +79,10 @@ export async function loadGraphModels(
   const account = !atlasHasKey && hasOpenDesignProvider && signedIn;
   const loadAccountCatalog = account || (hasOpenDesignProvider && signedIn && wantsOpenDesignPin);
   if (!loadAccountCatalog && !inputs.length && !opts.allowFallbackOnly) return;
-  const { models, warnings } = loadAccountCatalog
-    ? await service.listModelsWithWarnings({ providerId: 'opendesign-account' })
-    : opts.allowFallbackOnly
-      ? await service.listModelsWithWarnings()
+  const { models, warnings } = opts.allowFallbackOnly
+    ? await service.listModelsWithWarnings()
+    : loadAccountCatalog
+      ? await service.listModelsWithWarnings({ providerId: 'opendesign-account' })
       : { models: [], warnings: [] };
   const hasCatalogFailureForModality = (modality: ModelModality) =>
     warnings.some(
@@ -166,6 +167,30 @@ export async function loadGraphModels(
     }
     if (type === 'audio' && target.categories.includes('TEXT-TO-SPEECH') && !getSpeechVoices(target).length) return;
     Object.assign(data, reconcileNodeParamsForModel(type, data, target));
+  }
+
+  function bindTemplate(canvas: Pick<CanvasDocument, 'nodes' | 'edges'>) {
+    let changed = false;
+    for (const node of canvas.nodes) {
+      const { type, data } = node;
+      if (type !== 'image' && type !== 'video' && type !== 'audio') continue;
+      const referenceCount = templateReferenceCount(canvas, node);
+      if (type === 'audio' || referenceCount > 1) {
+        if (hasCatalogFailureForModality(type)) continue;
+        const patch = resolveUnsupportedMediaFallback(type, data, {
+          models, providers, signedIn, referenceCount, allowAtlasCloudProvider: true,
+        });
+        if (patch) {
+          Object.assign(data, patch);
+          changed = true;
+        }
+      } else {
+        const { model, providerId } = data;
+        bind(type, data, true, true);
+        if (data.model !== model || data.providerId !== providerId) changed = true;
+      }
+    }
+    return changed;
   }
 
   function report(nodes: CanvasNode[]) {
@@ -331,7 +356,7 @@ export async function loadGraphModels(
     }
     return blockedNodes.length ? { blockedNodes } : {};
   }
-  return { bind, report, select };
+  return { bind, bindTemplate, report, select };
 }
 
 export type AudioModelSource = Partial<Pick<ProviderService, 'listModels'>>;

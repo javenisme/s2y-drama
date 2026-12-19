@@ -6,7 +6,8 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import JSZip from 'jszip';
-import { importCanvasFromZip } from '../server/projects/archive.ts';
+import { VALID_MP4_BUFFER } from './fixtures/media.ts';
+import { exportProjectZip, importCanvasFromZip, importProjectZip } from '../server/projects/archive.ts';
 import { createServer } from './fixtures/server.ts';
 import type { AssetRef, CanvasNode, ProjectMetadata } from '../shared/types.ts';
 
@@ -259,6 +260,21 @@ test('canvas imports support volumes without hard links and never replace a raci
   assert.equal((await fs.readdir(dir)).some(name => name.includes('.tmp-') || name === 'broken.png'), false);
 });
 
+test('OPEND-7525: project and canvas bundles cannot seed the template media cache', async t => {
+  const { store, importZip } = await fixture(t);
+  const { project, canvas } = await store.createProject({ name: 'Template' });
+  const zip = new JSZip();
+  zip.file('project.json', JSON.stringify(project));
+  zip.file(project.canvases[0].file, JSON.stringify(canvas));
+  const name = 'assets/.template-media/' + 'a'.repeat(64) + '.mp4';
+  zip.file(name, VALID_MP4_BUFFER);
+  const imported = await importZip(await zip.generateAsync({ type: 'arraybuffer' }));
+  await importCanvasFromZip(store, project.id, await zip.generateAsync({ type: 'nodebuffer' }));
+  for (const id of [project.id, imported.id]) {
+    await assert.rejects(fs.stat(path.join(await store.resolveProjectRoot(id), name)), { code: 'ENOENT' });
+  }
+});
+
 test('hand-packed Windows bundles skip Explorer metadata while rejecting unknown files', async t => {
   const { store, importZip } = await fixture(t);
   const { project, canvas } = await store.createProject({ name: 'Windows' });
@@ -274,4 +290,18 @@ test('hand-packed Windows bundles skip Explorer metadata while rejecting unknown
   zip.file('bundle/unknown.bin', 'other');
   const { importProjectZip } = await import('../server/projects/archive.ts');
   await assert.rejects(importProjectZip(store, await zip.generateAsync({ type: 'nodebuffer' })), /Unsupported path/);
+});
+
+
+test('template imports allocate fresh project IDs across independent user stores', async t => {
+  const a = await fixture(t);
+  const b = await fixture(t);
+  const { project } = await a.store.createProject({ name: 'Published template' });
+  const { buffer } = await exportProjectZip(a.store, project.id);
+  const first = await importProjectZip(a.store, buffer, { fromTemplate: true });
+  const second = await importProjectZip(b.store, buffer, { fromTemplate: true });
+  assert.notEqual(first.project.id, second.project.id);
+  assert.notEqual(first.project.id, project.id);
+  assert.equal(first.canvas.projectId, first.project.id);
+  assert.equal(second.canvas.projectId, second.project.id);
 });

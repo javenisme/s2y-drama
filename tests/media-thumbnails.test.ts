@@ -1,3 +1,4 @@
+import { launchBrowser } from './helpers/browser.ts';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { copyFile, writeFile } from 'node:fs/promises';
@@ -75,4 +76,69 @@ test('a large gallery and canvas allocate players only on demand and cull offscr
   assert.equal(await page.$$eval('video', items => items.length), 1);
   await page.$eval('.otv-video-stage video', video => (video as HTMLVideoElement).pause());
   await page.waitForFunction(() => !document.querySelector('.otv-video-stage video'), { timeout: 20_000 });
+});
+
+test('storyboard shows HTTPS and blob frames lazily, and canvas detects broken video before play', async t => {
+  const executablePath = process.env.CHROME_PATH;
+  if (!executablePath || !existsSync('web/dist/index.html')) return t.skip('Requires npm run build and CHROME_PATH');
+  const { store, project, canvas, listen } = await thumbnailServer(t);
+  const { url } = await listen(0, '127.0.0.1');
+  const browser = await launchBrowser(t, { executablePath, args: ['--no-sandbox', '--disable-gpu'] });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(12_000);
+  await page.setViewport({ width: 1440, height: 900 });
+  const origin = 'https://media.example.test';
+  const requested = new Set<string>();
+  await page.setRequestInterception(true);
+  page.on('request', request => {
+    const target = new URL(request.url());
+    if (target.origin !== origin) return void request.continue();
+    requested.add(target.pathname);
+    void request.respond(target.pathname === '/broken.mp4' ? { status: 404 } :
+      { contentType: 'video/mp4', body: VALID_MP4_BUFFER });
+  });
+  const asset = (name: string, src = origin + '/' + name) => ({
+    id: name, name, relativePath: name, url: src, projectId: project.id,
+    kind: 'video' as const, source: 'uploaded' as const, createdAt: '',
+  });
+  const gallery = t.mock.method(store, 'listAssets', async () => {
+    const blob = await page.evaluate(base64 => URL.createObjectURL(new Blob([
+      Uint8Array.from(atob(base64), c => c.charCodeAt(0)),
+    ], { type: 'video/mp4' })), VALID_MP4_BUFFER.toString('base64'));
+    return [asset('template.mp4'), asset('upload.mp4', blob),
+      ...Array.from({ length: 60 }, (_, i) => asset('clip-' + i + '.mp4'))];
+  });
+  const projectUrl = url + '/projects/' + project.id;
+  await page.goto(projectUrl + '/storyboard/' + canvas.id);
+  const tile = '.otv-sb-video-thumb-box';
+  await page.waitForFunction(sel => {
+    const videos = document.querySelectorAll<HTMLVideoElement>(sel + ' video');
+    return ['https:', 'blob:'].every((protocol, i) => {
+      const video = videos[i];
+      return video?.currentSrc.startsWith(protocol) && video.readyState >= 2 && video.videoWidth > 0
+        && video.paused && video.muted && !video.controls;
+    });
+  }, {}, tile);
+  assert.ok(!requested.has('/clip-59.mp4'));
+  await page.$$eval(tile, tiles => tiles.at(-1)?.scrollIntoView());
+  await page.waitForFunction(sel => {
+    const last = [...document.querySelectorAll<HTMLVideoElement>(sel + ' video')].at(-1);
+    return last?.currentSrc.endsWith('/clip-59.mp4') && last.readyState >= 2;
+  }, {}, tile);
+  await page.click(tile);
+  const detail = '.otv-sb-visual-stage';
+  await page.waitForSelector(detail + ' video');
+  assert.equal(await page.$$eval(detail + ' button svg', icons => icons.length), 1);
+  assert.equal(await page.$(detail + ' img'), null);
+  gallery.mock.restore();
+
+  await store.updateCanvas(project.id, canvas.id, {
+    nodes: ['template', 'broken'].map((id, i) => ({
+      id, type: 'video', position: { x: i * 500, y: 0 },
+      data: { nodeType: 'video', status: 'completed', label: id, outputAssets: [asset(id + '.mp4')] },
+    })),
+  });
+  await page.goto(projectUrl + '/canvas/' + canvas.id);
+  await page.waitForSelector('[data-id="broken"] .otv-asset-recovery button');
+  await page.waitForFunction(() => document.querySelector('[data-id="template"] .otv-video-hud-time:last-of-type')?.textContent === '0:01');
 });

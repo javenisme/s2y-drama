@@ -1838,9 +1838,8 @@ export async function createServer(
 
         if (useEditorCaptions && timeline.subtitles?.length) {
           subtitleCues = timeline.subtitles.map((s) => ({
-            startSec: s.startSec,
-            endSec: s.endSec,
-            text: s.text,
+            ...s,
+            style: s.style ?? timeline.defaultSubtitleStyle ?? 'classic',
           }));
           resolvedSrt = buildSrtFromCues(subtitleCues);
         }
@@ -2088,7 +2087,7 @@ export async function createServer(
           height: dims.height,
           fps: effectiveFps,
           keepClipAudio: effectiveKeepClipAudio,
-          subtitlesSrt: resolvedSrt,
+          subtitlesSrt: timeline && useEditorCaptions && timeline.subtitles?.length ? undefined : resolvedSrt,
           burnSubtitles: body.burnSubtitles,
           subtitles: subtitleCues,
         });

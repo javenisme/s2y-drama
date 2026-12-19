@@ -958,6 +958,7 @@ const StandardNodeParamDock: React.FC<NodeParamDockProps> = ({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const triggerRefs = useRef<Partial<Record<DockPopoverKind, HTMLElement | null>>>({});
   const runInFlightRef = useRef(false);
+  const [stitching, setStitching] = useState(false);
 
   const triggerRefHandlers = useMemo<Record<DockPopoverKind, (el: HTMLElement | null) => void>>(
     () => ({
@@ -1519,7 +1520,10 @@ const StandardNodeParamDock: React.FC<NodeParamDockProps> = ({
 
   const handleRun = () => {
     setOpenPop(null);
-    if (isRunning || runInFlightRef.current || isRunBlocked) return;
+    if (isRunning || runInFlightRef.current) return;
+    if (mediaIssue) return pushToast(mediaIssue.message, 'warning');
+    if (!nodeModelCheck.ready) return pushToast(nodeModelCheck.reason, 'warning');
+    if (isRunBlocked) return;
     const pid = useAppStore.getState().activeProjectId;
     trackUiClick('canvas_run', 'run_node', {
       option_value: node.type,
@@ -1557,12 +1561,11 @@ const StandardNodeParamDock: React.FC<NodeParamDockProps> = ({
       }
     }
     runInFlightRef.current = true;
-    const task =
-      node.type === 'editor'
-        ? stitchCanvas({ nodeId: node.id })
-        : runNode(node.id);
+    if (node.type === 'editor') setStitching(true);
+    const task = node.type === 'editor' ? stitchCanvas({ nodeId: node.id }) : runNode(node.id);
     void Promise.resolve(task).finally(() => {
       runInFlightRef.current = false;
+      if (node.type === 'editor') setStitching(false);
     });
   };
 
@@ -2369,17 +2372,12 @@ const StandardNodeParamDock: React.FC<NodeParamDockProps> = ({
     const subCount = tl?.subtitles?.length ?? 0;
     let clipCount = tl?.clips?.length ?? 0;
     if (!tl && canvas) {
-      const upstreamIds = new Set(
-        canvas.edges.filter((e) => e.target === node.id).map((e) => e.source),
-      );
+      const upstreamIds = new Set(canvas.edges.filter((e) => e.target === node.id).map((e) => e.source));
       for (const up of canvas.nodes) {
         if (!upstreamIds.has(up.id)) continue;
         if (up.type === 'video' || up.type === 'editor') {
           const vids = (up.data.outputAssets ?? []).filter((a) => a.kind === 'video');
-          clipCount +=
-            vids.length > 0
-              ? vids.length
-              : (up.data.outputAssets ?? []).filter((a) => a.kind === 'image').length;
+          clipCount += vids.length || (up.data.outputAssets ?? []).filter((a) => a.kind === 'image').length;
         } else if (up.type === 'image' || up.type === 'stage3d') {
           clipCount += (up.data.outputAssets ?? []).filter((a) => a.kind === 'image').length;
         } else if (up.type === 'audio') {
@@ -2420,8 +2418,9 @@ const StandardNodeParamDock: React.FC<NodeParamDockProps> = ({
                 variant="secondary"
                 size="xs"
                 data-testid="dock-run-btn"
-                loading={isRunning}
-                icon={isRunning ? undefined : <RiMovie2Line size={12} aria-hidden="true" />}
+                title={mediaIssue?.message ?? (!nodeModelCheck.ready ? nodeModelCheck.reason : undefined)}
+                loading={isRunning || stitching}
+                icon={isRunning || stitching ? undefined : <RiMovie2Line size={12} aria-hidden="true" />}
                 onClick={handleRun}
               >
                 <span>{isZh ? '直接合成' : 'Quick Stitch'}</span>

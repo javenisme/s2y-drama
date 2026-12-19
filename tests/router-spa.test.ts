@@ -1213,6 +1213,7 @@ describe('OpenDesign TV History Router & SPA Fallback Tests', () => {
       webDistDir: WEB_DIST_DIR, enableWatcher: false, writeRuntimeState: false,
     });
     const { project, canvas } = await handle.store.createProject({ name: 'Tooltips' });
+    await handle.store.addNode(project.id, canvas.id, { type: 'text', data: { label: 'Draft' } });
     const { url } = await handle.listen(0, '127.0.0.1');
     const browser = await launchBrowser(t, { executablePath, args: ['--no-sandbox'] });
     t.after(async () => {

@@ -82,7 +82,7 @@ export function InlineVideo({ src, label, className, muted, loop }: Props) {
   );
   return (
     <>
-      <MediaThumbnail src={src} kind="video" className={className} onClick={togglePlay} />
+      <MediaThumbnail src={src} kind="video" hasPlayButton className={className} onClick={togglePlay} />
       <IconButton aria-label={label} icon={<RiPlayFill size={18} />} onClick={togglePlay}
         style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }} />
     </>

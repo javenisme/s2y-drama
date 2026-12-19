@@ -57,11 +57,11 @@ import { extractFirstUrl, storyLimits, validateVideo } from './adapt-input';
 import { useAppStore } from '../../store/useAppStore';
 import { FEATURED_CANVAS_CASES, remixMetaLine } from '../../data/featuredCases';
 import { defaultProjectCover } from '../home/CardCover';
-import { PillRail } from '../home/PillRail';
+import { StoryExamples } from './StoryExamples';
 import { RecentProjectTrack } from '../home/RecentProjects';
 import { FeaturedTemplateCard } from '../home/FeaturedTemplateCard';
 import { ComposerAttachmentTray } from '../common/ComposerAttachmentTray';
-import { focusComposerExample } from '../common/composerMotion';
+import { useExampleReplacement } from '../common/useExampleReplacement';
 import { trackUiClick } from '../../tracking/tracert';
 import { SelectDropdown } from '../common/SelectDropdown';
 import { AdaptProductionStage } from './AdaptProductionStage';
@@ -854,6 +854,9 @@ export function AdaptStudio() {
   const [videoUrl, setVideoUrl] = useState('');
   const [storyText, setStoryText] = useState('');
   const [storyTitle, setStoryTitle] = useState('');
+  const exampleScope = useRef({});
+  const storyExampleDraft = useMemo(() => ({ storyTitle, storyText }), [storyTitle, storyText]);
+  const example = useExampleReplacement(exampleScope.current, { title: storyTitle, text: storyText }, next => { setStoryTitle(next.title); setStoryText(next.text); setAnalyzeError(null); });
   const [videos, setVideos] = useState<{ id: string; file: File }[]>([]);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const videoFile = videos.find(video => video.id === selectedVideoId)?.file;
@@ -1758,10 +1761,11 @@ export function AdaptStudio() {
                 <input
                   className="adp-story-title"
                   type="text"
+                  onKeyDown={example.onKeyDown}
                   value={storyTitle}
                   disabled={busy}
                   maxLength={256}
-                  onChange={(e) => { setStoryTitle(e.target.value); setAnalyzeError(null); }}
+                  onChange={(e) => { example.recordEdit({ title: e.target.value, text: storyText }); setStoryTitle(e.target.value); setAnalyzeError(null); }}
                   placeholder={t.optionalTitle}
                   aria-label={t.storyTitle}
                 />
@@ -1806,9 +1810,10 @@ export function AdaptStudio() {
                 <textarea
                   ref={storyRef}
                   className="adp-story-text"
+                  onKeyDown={example.onKeyDown}
                   value={storyText}
                   disabled={busy}
-                  onChange={(e) => { setStoryText(e.target.value); setAnalyzeError(null); }}
+                  onChange={(e) => { example.recordEdit({ title: storyTitle, text: e.target.value }); setStoryText(e.target.value); setAnalyzeError(null); }}
                   placeholder={t.storyHint}
                   aria-label={t.storyBody}
                   aria-describedby="adp-source-status"
@@ -1967,30 +1972,7 @@ export function AdaptStudio() {
             </div>
 
             {sourceTab === 'story' && (
-              <PillRail>
-                <span className="adp-note">{t.example}</span>
-                {t.demos.map((demo) => {
-                  const selected = storyTitle === demo.title && storyText === demo.text;
-                  return (
-                    <Button
-                      key={demo.title}
-                      type="button"
-                      variant="plain"
-                      className={`otv-composer-query-pill${selected ? ' active' : ''}`}
-                      aria-pressed={selected}
-                      disabled={busy}
-                      onClick={() => {
-                        setStoryTitle(demo.title);
-                        setStoryText(demo.text);
-                        focusComposerExample(storyRef.current, !selected);
-                        setAnalyzeError(null);
-                      }}
-                    >
-                      <span>{demo.label}</span>
-                    </Button>
-                  );
-                })}
-              </PillRail>
+              <StoryExamples draft={storyExampleDraft} storyRef={storyRef} example={example} busy={busy} />
             )}
           </div>
         </section>

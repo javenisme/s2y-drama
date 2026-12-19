@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand';
+import { isWorkflowSource } from '@shared/node-validation';
 import { mediaLimitMessage } from '@shared/media-limit';
 import type { RunConfirmation } from '@shared/run-review';
 import type { CanvasDocument, CanvasNodeData, ModelDescriptor, WorkflowJob } from '@shared/types';
@@ -325,7 +326,7 @@ export async function runWorkflow(
     get().pushToast(get().locale === 'zh-CN' ? '请先选择要运行的节点。' : 'Select nodes to run.', 'warning');
     return;
   }
-  const activeNodes = canvas?.nodes ?? [];
+  const activeNodes = canvas.nodes.filter(node => !isWorkflowSource(canvas, node));
   const nodeIds = 'nodeIds' in scope ? scope.nodeIds : undefined;
   const activeEntities = get().getActiveProject()?.entities;
   const mediaHealth = get().canvasMediaHealth[canvasKey(activeProjectId, activeCanvasId)];

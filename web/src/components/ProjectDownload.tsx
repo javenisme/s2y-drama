@@ -23,7 +23,7 @@ export function ProjectDownload({ projectId, projectLabel, disabled, exportOptio
   const locale = useAppStore(s => s.locale);
   const pushToast = useAppStore(s => s.pushToast);
   const job = useAppStore(s => s.jobs.find(j => j.projectId === projectId && j.kind === 'export' && !j.finishedAt));
-  const label = locale === 'zh-CN' ? '下载项目包 (.opendesign-tv.zip)' : 'Download .opendesign-tv.zip';
+  const label = locale === 'zh-CN' ? '下载项目包' : 'Download bundle';
 
   async function download() {
     if (disabled) {

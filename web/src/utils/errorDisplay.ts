@@ -2,6 +2,12 @@ import type { Locale } from '../i18n/locale.ts';
 
 export type UserErrorLocale = Locale;
 
+type TemplateMediaMessage = (raw: string, locale: UserErrorLocale) => string | undefined;
+let templateMediaMessage: TemplateMediaMessage | undefined;
+export function registerTemplateMediaMessage(fn: TemplateMediaMessage) {
+  templateMediaMessage = fn;
+}
+
 export type UserErrorCode =
   | 'insufficient_balance'
   | 'tier_limit_exceeded'
@@ -125,9 +131,6 @@ const ZH_EXACT_FALLBACKS: Array<[RegExp, string]> = [
   [/^failed\s+to\s+save\s+settings$/i, '保存设置失败，请稍后重试'],
   [/^failed\s+to\s+add\s+provider$/i, '添加模型供应商失败，请稍后重试'],
   [/^failed\s+to\s+save\s+custom\s+agent$/i, '保存自定义 Agent 失败，请稍后重试'],
-  [/^failed\s+to\s+(instantiate|open)\s+template$/i, '打开模板失败，请稍后重试'],
-  [/^failed\s+to\s+save\s+template$/i, '保存模板失败，请稍后重试'],
-  [/^failed\s+to\s+delete\s+template$/i, '删除模板失败，请稍后重试'],
   [/^failed\s+to\s+link\s+folder$/i, '关联本地文件夹失败，请检查路径权限后重试'],
   [/^failed\s+to\s+cancel\s+job$/i, '停止任务失败，请稍后重试'],
   [/^failed\s+to\s+switch\s+take$/i, '切换生成结果失败，请稍后重试'],
@@ -399,11 +402,6 @@ export function formatUserError(
       ? '项目压缩包格式无效或超出大小限制，请重新导出后再导入'
       : 'Project archive is invalid or too large. Export it again and retry.';
   }
-  if (/uploaded\s+file\s+(exceeds|cannot\s+be\s+empty)|missing\s+file\s+in\s+multipart|missing\s+dataBase64/i.test(raw)) {
-    return isZh
-      ? '上传文件无效或超出大小限制（最大 50 MB），请检查后重试'
-      : 'Uploaded file is empty or exceeds the 50 MB limit.';
-  }
   if (/cannot\s+delete\s+the\s+only\s+remaining\s+canvas/i.test(raw)) {
     return isZh
       ? '项目至少需要保留一个画布，无法删除最后一个画布'
@@ -418,20 +416,10 @@ export function formatUserError(
   if (/canvas\s+not\s+found/i.test(raw)) {
     return isZh ? '未找到该画布，请刷新项目后重试' : 'Canvas not found. Refresh the project and try again.';
   }
-  if (/cannot\s+delete\s+built-in\s+workflow\s+template/i.test(raw)) {
-    return isZh ? '内置模板不支持删除' : 'Built-in templates cannot be deleted.';
-  }
-  if (/template\s+not\s+found/i.test(raw)) {
-    return isZh ? '未找到该模板，请刷新后重试' : 'Template not found. Refresh and try again.';
-  }
-  if (/template\s+name\s+is\s+required/i.test(raw)) {
-    return isZh ? '请输入模板名称' : 'Template name is required.';
-  }
+  const templateMessage = templateMediaMessage?.(raw, locale);
+  if (templateMessage) return templateMessage;
   if (/linkFolder\s+requires|path\s+is\s+not\s+a\s+directory|rootDir\s+is\s+required/i.test(raw)) {
     return isZh ? '请选择有效的本地文件夹路径' : 'Choose a valid local folder path.';
-  }
-  if (/source\s+asset\s+not\s+found/i.test(raw)) {
-    return isZh ? '未找到源素材文件，请确认素材未被删除' : 'Source asset not found.';
   }
   if (/sculta|glbRelativePath\s+is\s+required|3d\s+model\s+not\s+found/i.test(raw)) {
     return isZh ? '3D 模型生成或加载失败，请检查参数后重试' : '3D model generation or loading failed. Please try again.';
