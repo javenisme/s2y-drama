@@ -20,6 +20,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Install media tools used by hosted previews
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run test:hosted
