@@ -581,14 +581,14 @@ export const api = {
   async runNode(
     projectId: string, canvasId: string, nodeId: string, overrides: Record<string, unknown> | undefined,
     expectedRevision: string, accountScope = 'local', expectedVideoSpecs?: ExpectedVideoSpecs, confirmation?: RunConfirmation,
-    confirmedVideoOrderId?: string,
+    confirmedVideoOrderId?: string, signal?: AbortSignal,
   ): Promise<{
     job?: WorkflowJob;
     canvas?: CanvasDocument;
   }> {
     return requestJob(`/projects/${encodeURIComponent(projectId)}/canvases/${encodeURIComponent(canvasId)}/nodes/${encodeURIComponent(nodeId)}/run`, {
       method: 'POST',
-      headers: { 'X-OpenTV-Account-Scope': accountScope },
+      headers: { 'X-OpenTV-Account-Scope': accountScope }, signal,
       body: JSON.stringify({ ...overrides, expectedRevision, expectedVideoSpecs, confirmation, confirmedVideoOrderId }),
     });
   },

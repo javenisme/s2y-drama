@@ -31,4 +31,7 @@ jobs:
       - run: npm run test:hosted
       - run: npm run build
       - run: node --experimental-strip-types --test tests/dispike-hosted-browser.test.ts
+      - run: npm run build:test-local
+      - name: Interactive stories, public snapshots and link preview isolation
+        run: node --experimental-strip-types --test tests/interactive-engine.test.ts tests/interactive-production.test.ts tests/interactive-server.test.ts tests/interactive-e2e.test.ts tests/interactive-hosted-share.test.ts tests/interactive-hosted-share-browser.test.ts tests/interactive-hosted-dispatch.test.ts tests/remake-link-preview.test.ts
       - run: npm audit --omit=dev

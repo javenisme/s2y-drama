@@ -175,6 +175,7 @@ import { registerRemakeRoutes } from './remake/routes.ts';
 import { RemakeService } from './remake/service.ts';
 import { AdaptService } from './remake/adapt.ts';
 import { HttpJobs, archiveDisposition, cleanAbandonedExports, operationFailure, type JobLimits } from './workflows/http-jobs.ts';
+import { lazyInteractive, mountLazyInteractive } from './interactive/lazy.ts';
 import { editorDimensions, editorRenderSettings } from './workflows/editor-render.ts';
 import { NodeValidationError, WorkflowExecutor } from './workflows/executor.ts';
 
@@ -586,6 +587,8 @@ export async function createServer(
     api.on('GET', ['/projects', '/assets', '/analytics/usage', '/agent/tasks'], scopeProjects);
     api.on('POST', ['/projects', '/projects/link', '/projects/import', '/projects/from-template'], scopeProjects);
     app.use('/api/remake/*', scopeProjects);
+    app.use(`${standaloneApiPrefix}/interactive/*`, scopeProjects);
+    app.use(`${hostedApiPrefix}/interactive/*`, scopeProjects);
   }
   api.use('/projects/:id/*', async (c, next) => {
     // Hono also matches creation endpoints as :id. Neither has an existing project.
@@ -3666,15 +3669,9 @@ export async function createServer(
       peer: peerSocket(c),
       canAccessProject: options.canAccessProject ? id => canReadProject(c, id) : undefined,
       eventsShutdown: eventsShutdown.signal,
-      store,
-      executor,
-      providers,
-      templateStore,
-      adaptService,
+      store, executor, providers, templateStore, adaptService,
       onProjectCreated: watchCreatedProject,
-      skillStore,
-      agentRuntime,
-      tracker,
+      skillStore, agentRuntime, tracker,
     });
   });
 
@@ -3688,6 +3685,7 @@ export async function createServer(
     onProjectCreated: watchCreatedProject,
   });
 
+  mountLazyInteractive(app, lazyInteractive({ store, providers: options.canAccessProject ? undefined : providers, hostedProviders: options.canAccessProject ? providers : undefined, canAccessProject: options.canAccessProject ? canReadProject : undefined }));
   registerExamplePreviews(app);
 
   // ==================== STATIC WEB UI & SPA FALLBACK ====================

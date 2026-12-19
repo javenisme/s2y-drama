@@ -1,3 +1,5 @@
+import { LinkPreviews } from '../remake/link-preview.ts';
+import { HostedInteractiveShares } from '../interactive/hosted-share.ts';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
@@ -29,6 +31,11 @@ export function allowedHostedRoute(method: string, pathname: string): boolean {
   // Adapt history is personal data served by the account-scoped runtime.
   // Keep analysis/generation and other local remake capabilities closed.
   if (p === '/remake/adapt/sessions' || /^\/remake\/adapt\/[a-zA-Z0-9_-]+$/.test(p)) return method === 'GET';
+  if (['/interactive/templates', '/interactive/stories'].includes(p)) return method === 'GET';
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/interactive$/.test(p)) return ['GET', 'POST'].includes(method);
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/interactive\/(?:import-canvas|import-manifest)$/.test(p)) return method === 'POST';
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/interactive\/[a-zA-Z0-9_-]+$/.test(p)) return ['GET', 'PUT', 'DELETE'].includes(method);
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/interactive\/[a-zA-Z0-9_-]+\/(?:swap-media|revert-media|fix-timing|render-videos|canvas-link|canvas-sync|validate|simulate|export|prepare-generation)$/.test(p)) return method === 'POST';
   if (p === '/dispike/director') return method === 'POST';
   if (['/skills', '/pricing/go', '/pricing/config', '/models', '/providers', '/settings', '/account/status', '/account/balance', '/materials', '/templates/status', '/analytics/usage', '/assets', '/events'].includes(p)) return method === 'GET' || (p === '/settings' && method === 'PATCH');
   if (p === '/models/estimate') return method === 'POST';
@@ -79,6 +86,8 @@ export function createHostedApp(options: HostedOptions = {}) {
   const app = new Hono();
   const root = path.resolve(options.root ?? process.env.DRAMA_DATA_DIR ?? path.join(directory, '.drama-data'));
   const origin = options.origin ?? process.env.DRAMA_ORIGIN ?? 'https://drama.dispike.com';
+  const shares = new HostedInteractiveShares(path.join(root, '.public-interactive'));
+  const previews = new Map<string, LinkPreviews>();
   const sessions = new Map<string, Session>();
   const runtimes = new Map<string, Promise<Runtime>>();
   const authRates = new Map<string, { count: number; until: number }>();
@@ -127,6 +136,17 @@ export function createHostedApp(options: HostedOptions = {}) {
     await next();
   });
   app.use('/api/*', bodyLimit({ maxSize: 32 * 1024 * 1024, onError: c => c.json({ error: 'Request too large' }, 413) }));
+  app.get('/s/:token/*', async c => {
+    const relative = c.req.path.split('/').slice(3).join('/') || 'index.html';
+    const file = await shares.file(c.req.param('token'), relative);
+    if (!file) return c.notFound();
+    c.header('Content-Type', file.type);
+    c.header('Cache-Control', 'no-store');
+    c.header('Referrer-Policy', 'no-referrer');
+    c.header('Access-Control-Allow-Origin', '*');
+    c.header('Content-Security-Policy', "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    return c.body(new Uint8Array(file.bytes));
+  });
   app.get('/api/health', c => c.json({ ok: true, product: 'Dispike Drama', billing: 'Dispike Credits', release: process.env.RAILWAY_GIT_COMMIT_SHA ?? process.env.DRAMA_RELEASE_SHA ?? null }));
   app.get('/api/runtime-config', c => c.json(CLOUD_CONFIG));
   app.get('/api/dispike/session', c => { const s = sessions.get(digest(getCookie(c, COOKIE) ?? '')); return c.json({ signedIn: !!s && s.credential.expiresAt > Date.now(), userId: s && s.credential.expiresAt > Date.now() ? s.credential.userId : undefined }); });
@@ -156,8 +176,36 @@ export function createHostedApp(options: HostedOptions = {}) {
     if (c.req.method === 'GET' && pathname === '/api/github-stars') return c.json({ available: false, stars: null });
     if (c.req.method === 'GET' && pathname === '/api/agent/tasks') return c.json({ tasks: [] });
     if (c.req.method === 'GET' && pathname === '/api/mcp/config') return c.json({ endpoint: 'https://studio.dispike.com/api/mcp', stdioCommand: '', clients: [], tools: [], resources: [] });
-    if (pathname !== '/api/dispike/quote' && !allowedHostedRoute(c.req.method, pathname)) return c.json({ error: '此本地功能未在云端开放。' }, 403);
+    const previewRoute = pathname === '/api/remake/adapt/link-preview' && c.req.method === 'POST';
+    const previewDelete = c.req.method === 'DELETE' && pathname.match(/^\/api\/remake\/adapt\/link-preview\/([a-f0-9-]{36})$/);
+    if (previewRoute || previewDelete) {
+      let preview = previews.get(session.credential.userId);
+      if (!preview) { if (previews.size >= 100) return c.json({ error: '链接预览繁忙。' }, 429); preview = new LinkPreviews(); previews.set(session.credential.userId, preview); }
+      if (previewDelete) { await preview.release(previewDelete[1]); return c.body(null, 204); }
+      if ([...previews.values()].reduce((sum, item) => sum + item.size, 0) >= 4) return c.json({ error: '链接预览繁忙，请稍后再试。' }, 429);
+      const payload = await c.req.json<Record<string, unknown>>().catch(() => null);
+      if (!payload || Object.keys(payload).length !== 1 || typeof payload.videoUrl !== 'string' || payload.videoUrl.length > 8000) return c.json({ error: '请输入有效视频链接。' }, 400);
+      try { return c.json(await preview.prepare(payload.videoUrl, c.req.raw.signal)); }
+      catch (error) { const code = (error as { code?: string }).code; return c.json({ error: '无法预览此链接，请使用公开视频链接；需要登录的视频不支持。', code }, 422); }
+    }
+    const shareMatch = pathname.match(/^\/api\/projects\/([a-zA-Z0-9_-]+)\/interactive\/([a-zA-Z0-9_-]+)\/share$/);
+    if (!shareMatch && pathname !== '/api/dispike/quote' && !allowedHostedRoute(c.req.method, pathname)) return c.json({ error: '此本地功能未在云端开放。' }, 403);
     const runtime = await getRuntime(session.credential);
+    if (shareMatch) {
+      if (!['GET', 'POST', 'DELETE'].includes(c.req.method)) return c.notFound();
+      const [, projectId, storyId] = shareMatch;
+      if (!safeId.test(projectId) || !safeId.test(storyId) || !existsSync(path.join(runtime.root, projectId, 'project.json'))) return c.notFound();
+      try {
+        const publication = c.req.method === 'POST'
+          ? await shares.publish(runtime.handle.store, projectId, storyId, false)
+          : c.req.method === 'DELETE' ? (await shares.revoke(runtime.handle.store, projectId, storyId), null)
+          : await shares.get(runtime.handle.store, projectId, storyId);
+        return c.json({ publication, url: publication ? `${origin}/s/${publication.token}/index.html` : null });
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        return c.json({ error: status === 429 ? '分享正在处理中，请稍后再试。' : '分享未完成。请检查故事校验结果和项目素材。' }, status === 429 ? 429 : 400);
+      }
+    }
     if (pathname === '/api/pricing/go') { const models = await runtime.provider.listModels(); return c.json(models.map(m => ({ slug: m.id, name: m.name, type: m.modality === 'text' ? 'llm' : m.modality, provider: 'Dispike', icon: '/favicon.svg', price: '以 Dispike 实际报价与账单为准', input: '', output: '' }))); }
     if (pathname === '/api/account/status') return c.json({ account: await runtime.provider.getAccountStatus() });
     let body: unknown;
@@ -279,7 +327,7 @@ export function createHostedApp(options: HostedOptions = {}) {
     if (pathname.includes('.')) return c.notFound();
     return c.html(cloudHtml(await readFile(path.join(base, 'index.html'), 'utf8')));
   });
-  return { app, close: async () => { for (const pending of runtimes.values()) await (await pending).handle.close(); }, sessions };
+  return { app, close: async () => { await Promise.all([...previews.values()].map(item => item.close())); for (const pending of runtimes.values()) await (await pending).handle.close(); }, sessions };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

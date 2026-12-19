@@ -98,3 +98,7 @@ are modifications by the Dispike maintainers. The hosted distribution excludes
 @powerformer/vela-cli and @powerformer/prism-client, both separately UNLICENSED.
 The upstream attribution above is retained; desktop-only bundled media descriptions
 do not describe this Docker distribution, which uses Debian's FFmpeg packages.
+
+Hosted video-link previews use the Debian yt-dlp package (GPL-3.0-or-later).
+Copyright yt-dlp contributors. License: /usr/share/common-licenses/GPL-3;
+corresponding package source: https://sources.debian.org/src/yt-dlp/ .

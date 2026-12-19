@@ -19,6 +19,7 @@ import {
 } from '../server/providers/store.ts';
 import { extractProjectEntities } from '../server/projects/entities.ts';
 import { WorkflowExecutor } from '../server/workflows/executor.ts';
+import { interactiveTools, requiredFields, type InputSchema } from './interactive-mcp.test.ts';
 import { makeValidPng } from './fixtures/media.ts';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
@@ -82,23 +83,6 @@ import { TemplateStore } from '../server/projects/templates.ts';
 
 const execFileAsync = promisify(execFile);
 
-interface InputSchema {
-  required?: string[];
-  properties?: Record<string, InputSchema>;
-  items?: InputSchema;
-}
-
-// A nested field is required only when its containing object is supplied.
-function requiredFields(schema: InputSchema, parent = ''): string[] {
-  const prefix = parent ? parent + '.' : '';
-  const fields = (schema.required ?? []).map((key) => prefix + key);
-  for (const [key, child] of Object.entries(schema.properties ?? {})) {
-    fields.push(...requiredFields(child, prefix + key));
-  }
-  if (schema.items) fields.push(...requiredFields(schema.items, parent + '[]'));
-  return fields.sort();
-}
-
 function toolContract(tools: Array<{ name: string; inputSchema: InputSchema }>) {
   assert.equal(tools.length, Object.keys(publishedTools).length);
   return Object.fromEntries(tools.map(({ name, inputSchema }) => [name, requiredFields(inputSchema)]));
@@ -131,6 +115,7 @@ const publishedTools = {
   opentv_import_asset: ['position.x', 'position.y', 'projectId'],
   opentv_inspect_media: [],
   opentv_instantiate_template: ['templateId'],
+  ...interactiveTools,
   opentv_list_assets: ['projectId'],
   opentv_list_canvases: ['projectId'],
   opentv_list_jobs: [],
