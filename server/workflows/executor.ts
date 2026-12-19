@@ -1,3 +1,4 @@
+import { clearFailedVideoReceipt } from './receipt-protection.ts';
 import { localizeTemplateInputs } from './template-inputs.ts';
 import { resolveInputAsset, unresolvedInputReason, type ProjectAccess } from '../projects/source-access.ts';
 import { captureRunInputs, fingerprint as reviewFingerprint, takeFingerprints } from './run-review.ts';
@@ -2123,7 +2124,7 @@ export class WorkflowExecutor {
   private async recordVideoOrder(projectId: string, order: VideoOrder) {
     const project = await this.store.addProjectCost(projectId, order.take.costUsd ?? 0, order);
     if (order.status === 'failed') {
-      await new ExecutionReceipt(project.rootDir, order.canvasId, order.nodeId).clearIfPending(order.jobId ?? order.id);
+      await clearFailedVideoReceipt(project, order);
     }
     emitEvent({ type: 'project:updated', projectId, payload: { project } });
   }
@@ -2135,7 +2136,7 @@ export class WorkflowExecutor {
     const { canvasId, nodeId } = order;
     const receipt = new ExecutionReceipt(project.rootDir, canvasId, nodeId);
     if (order.status === 'saved' || order.status === 'failed') {
-      if (order.status === 'failed') await receipt.clearIfPending(order.jobId ?? order.id);
+      if (order.status === 'failed') await clearFailedVideoReceipt(project, order);
       else await receipt.finishRecovered(order.id, order.completionDigest);
       return { status: order.status };
     }
@@ -3413,7 +3414,7 @@ export class WorkflowExecutor {
           ? error.message
           : String(error);
       // Only definite submit rejections can release a dispatched operation.
-      const rejected = (error instanceof OpenDesignMediaError || error instanceof LinkError)
+      const rejected = ((error instanceof OpenDesignMediaError && error.phase === 'submit') || error instanceof LinkError)
         && [400, 401, 402, 403, 429].includes(error.status ?? 0);
       const rejectionCode = rejected
         ? (error instanceof OpenDesignMediaError ? error.limitCode : undefined) ?? error.billing?.code

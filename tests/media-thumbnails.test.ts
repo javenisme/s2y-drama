@@ -1,3 +1,4 @@
+import { launchBrowser } from './helpers/browser.ts';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { copyFile, writeFile } from 'node:fs/promises';

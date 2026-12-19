@@ -2509,6 +2509,7 @@ export class VideoSubmissionUnknownError extends Error {
 }
 
 export class OpenDesignMediaError extends Error {
+  readonly phase: 'submit' | 'poll';
   readonly limitCode?: MediaLimit;
   readonly status: number;
   readonly retryAfterMs?: number;
@@ -2520,7 +2521,7 @@ export class OpenDesignMediaError extends Error {
     status: number,
     errText: string,
     workspaceId?: string,
-    retryAfterMs?: number,
+    retryAfterMs?: number, phase: 'submit' | 'poll' = 'submit',
   ) {
     const limit = status === 429 ? mediaLimitCode(errText) : undefined;
     const blocked = status === 403 && /content[_ -]?(policy|filter|moderation)|safety[_ -]?(check|filter|violation)|moderation_blocked/i.test(errText);
@@ -2540,6 +2541,7 @@ export class OpenDesignMediaError extends Error {
             : `OpenDesign ${modality} submission state is unknown (HTTP 409 request_state_unknown). Check workspace orders before retrying to avoid duplicate charges. 云端提交状态未知，请先核对工作区订单再决定是否重试，避免重复扣费。`
           : `OpenDesign ${modality} submit HTTP ${status}: ${errText.slice(0, 300)}`;
     super(message);
+    this.phase = phase;
     this.limitCode = limit;
     this.status = status;
     this.retryAfterMs = retryAfterMs;
@@ -2695,7 +2697,7 @@ async function pollOpenDesignTask(
       }
       if (res.status === 401 || res.status === 402 || res.status === 403) {
         const errText = await res.text().catch(() => '');
-        throw new OpenDesignMediaError(modality, res.status, errText);
+        throw new OpenDesignMediaError(modality, res.status, errText, workspaceId, undefined, 'poll');
       }
       if (res.status === 409) {
         const bodyText = await res.text().catch(() => '');

@@ -32,9 +32,6 @@ import { isHostChromeMode } from '../utils/hostChrome';
 
 registerTemplateMediaMessage(templateMediaMessage);
 
-declare const __OPENTV_MOUNTED__: boolean;
-const mountedBuild = typeof __OPENTV_MOUNTED__ !== 'undefined' && __OPENTV_MOUNTED__;
-
 const HOST_HOME_VIEWS = new Set<HomeTab>([
   'home',
   'projects',

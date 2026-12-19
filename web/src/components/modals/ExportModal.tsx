@@ -414,8 +414,8 @@ export function ExportModal({ initialTab = 'video' }: { initialTab?: ExportModal
                       className="otv-export-help" placement="bottom-end" arrow={false}>
                       <PopoverTitle>{zh ? '导入项目包' : 'Import a bundle'}</PopoverTitle>
                       <PopoverDescription>
-                        {zh ? '将项目包拖入 OpenDesign TV 窗口，即可继续编辑。'
-                          : 'Drag the bundle into OpenDesign TV to continue editing.'}
+                        {zh ? '将项目包拖入 Dispike Drama 窗口，即可继续编辑。'
+                          : 'Drag the bundle into Dispike Drama to continue editing.'}
                       </PopoverDescription>
                     </PopoverContent>
                   </Popover>

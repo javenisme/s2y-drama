@@ -8,7 +8,7 @@ export async function thumbnailServer(t: TestContext) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'opentv-thumbs-'));
   const server = await createServer({
     projectsDir: path.join(root, 'projects'), configPath: path.join(root, 'config.json'),
-    templatesPath: path.join(root, 'templates.json'), enableWatcher: false,
+    templatesPath: path.join(root, 'templates.json'), webDistDir: path.resolve('web/dist-test-local'), enableWatcher: false,
   });
   t.after(async () => {
     await server.close();

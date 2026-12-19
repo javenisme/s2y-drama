@@ -1,4 +1,3 @@
-import { answerAppConfirmation } from './helpers/app-confirmation.ts';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
@@ -11,7 +10,7 @@ import { manageOpenDesignFixture } from './opendesign-fixture.ts';
 
 async function fixtureForDraft(t: TestContext) {
   const { executablePath, screenshots } = browserTestConfig;
-  if (!executablePath || !existsSync('web/dist/index.html')) {
+  if (!executablePath || !existsSync('web/dist-test-local/index.html')) {
     t.skip('Requires npm run build and CHROME_PATH');
     return;
   }
@@ -20,7 +19,7 @@ async function fixtureForDraft(t: TestContext) {
   fixture.setEnvironment({ HOME: home, PATH: browserTestConfig.path, OPENTV_TELEMETRY: '0' });
   const studio = await createServer({
     projectsDir: path.join(home, 'projects'), configPath: path.join(home, 'config.json'),
-    templatesPath: path.join(home, 'templates.json'), enableWatcher: false, tracking: { spmA: null },
+    templatesPath: path.join(home, 'templates.json'), webDistDir: path.resolve('web/dist-test-local'), enableWatcher: false, tracking: { spmA: null },
   });
   fixture.trackStudio(studio);
   await studio.providers.updateUserSettings({ locale: 'en-US' });
@@ -195,8 +194,9 @@ test('the discard prompt remains usable after losing the sidecar and its JS chun
   await page.setOfflineMode(true);
   await page.keyboard.press('Delete');
   await page.waitForSelector('[data-testid="retry-canvas-save"]');
+  const prompt = new Promise<string>(resolve => page.once('dialog', async dialog => { const message = dialog.message(); await dialog.dismiss(); resolve(message); }));
   await page.locator('.otv-tab-pill.active .otv-tab-close').click();
-  assert.match(await answerAppConfirmation(page, 'cancel'), /Discard unsaved changes/);
+  assert.match(await prompt, /Discard unsaved changes/);
   await page.waitForSelector('[data-testid="retry-canvas-save"]');
 });
 
@@ -257,10 +257,12 @@ test('an edit made during draft lookup explains why recovery was postponed and k
   const edit = async () => {
     const failed = page.waitForRequest(req => req.method() === 'PUT' && req.url() === endpoint);
     await page.locator(selector + ' .otv-node-eyebrow-title').click();
+    await page.waitForSelector(selector + '.selected');
     await page.keyboard.press('Delete');
     await failed;
   };
   await edit();
+  t.diagnostic("edit request observed");
   await page.evaluateOnNewDocument(() => {
     const query = navigator.locks.query.bind(navigator.locks);
     const lookup = Promise.withResolvers<void>();
@@ -272,16 +274,20 @@ test('an edit made during draft lookup explains why recovery was postponed and k
   });
   page.once('dialog', dialog => void dialog.accept());
   await page.reload({ waitUntil: 'domcontentloaded' });
+  t.diagnostic('reloaded');
   await page.waitForSelector(selector);
   await edit();
+  t.diagnostic("edit request observed");
   await page.evaluate(() => (window as Window & { releaseLookup?: () => void }).releaseLookup?.());
   const button = '[data-testid="canvas-draft-restore"]';
   await page.waitForSelector(button);
+  t.diagnostic("recovery offered");
   await page.locator(button).click();
   await page.waitForFunction(() => document.body.innerText.includes('Save your current changes'), { timeout: 5000 });
   await page.waitForSelector(button, { hidden: true });
   const reopened = await open(route);
   await reopened.waitForSelector(button);
+  t.diagnostic("orphan retained");
 });
 
 test('edits in a single unsaved cycle share the native discard marker', async t => {

@@ -291,3 +291,17 @@ test('hand-packed Windows bundles skip Explorer metadata while rejecting unknown
   const { importProjectZip } = await import('../server/projects/archive.ts');
   await assert.rejects(importProjectZip(store, await zip.generateAsync({ type: 'nodebuffer' })), /Unsupported path/);
 });
+
+
+test('template imports allocate fresh project IDs across independent user stores', async t => {
+  const a = await fixture(t);
+  const b = await fixture(t);
+  const { project } = await a.store.createProject({ name: 'Published template' });
+  const { buffer } = await exportProjectZip(a.store, project.id);
+  const first = await importProjectZip(a.store, buffer, { fromTemplate: true });
+  const second = await importProjectZip(b.store, buffer, { fromTemplate: true });
+  assert.notEqual(first.project.id, second.project.id);
+  assert.notEqual(first.project.id, project.id);
+  assert.equal(first.canvas.projectId, first.project.id);
+  assert.equal(second.canvas.projectId, second.project.id);
+});
