@@ -811,3 +811,51 @@ test('the approved native discard waits for every affected canvas', async () => 
   assert.equal(done, true);
   await saves.canLeave(() => true);
 });
+
+
+for (const outputText of ['', 'previous take']) {
+  test('cancelled text run accepts delayed terminal revision before first retry: ' + (outputText || 'fresh'), async t => {
+    const { useAppStore: store, api, server, ApiError, canvasSaves } = await loadCanvasStore(t);
+    const { JobCancelledError } = await server.ssrLoadModule('/src/api/client.ts');
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-01T00:00:00.000Z') });
+    const data = { label: 'Text', nodeType: 'text', prompt: 'Write', model: 'local-agent/dsh',
+      providerId: 'local-agent', status: outputText ? 'completed' : 'idle', outputText };
+    const node = { id: 'n', type: 'text', position: { x: 0, y: 0 }, data };
+    const doc = { projectId: 'p', id: 'a', name: 'Scene', revision: 'initial',
+      updatedAt: '2026-01-01T00:00:00.000Z', nodes: [node], edges: [] };
+    const terminal = { ...doc, revision: 'cancelled', updatedAt: '2026-01-01T00:00:02.000Z',
+      nodes: [{ ...node, data: { ...data, lastJobId: 'j', lastDurationMs: 900 } }] };
+    const calls: string[] = [];
+    const toasts: string[] = [];
+    store.setState({ activeProjectId: 'p', activeCanvasId: 'a', canvases: { 'p:a': doc },
+      localAgents: [{ id: 'dsh', installed: true }], locale: 'en-US',
+      pushToast: (msg: string) => toasts.push(msg), refreshCanvasMediaHealth: async () => {},
+      refreshProjects: async () => {}, refreshProjectAssets: async () => {} });
+    const state = store.getState();
+    api.getCanvas = async () => terminal;
+    api.saveCanvas = async (_: string, canvas: CanvasDocument) => {
+      calls.push('PUT ' + canvas.revision);
+      if (canvas.revision === 'running') throw new ApiError('Conflict', 409);
+      return { ...canvas, revision: canvas.revision + '-ack' };
+    };
+    api.runNode = async (...args: unknown[]) => {
+      calls.push('run ' + args[4]);
+      if (args[4] === 'initial-ack') {
+        state.handleAppEvent({ type: 'canvas:updated', projectId: 'p', canvasId: 'a', payload: { canvas: {
+          ...doc, revision: 'running', updatedAt: '2026-01-01T00:00:01.000Z',
+          nodes: [{ ...node, data: { ...data, status: 'running', lastJobId: 'j' } }],
+        } } });
+        t.mock.timers.tick(3000);
+        throw new JobCancelledError();
+      }
+      return {};
+    };
+    await state.runNode('n');
+    // Polling can observe cancellation after disk commit but before SSE delivery.
+    state.handleAppEvent({ type: 'node:updated', projectId: 'p', canvasId: 'a', nodeId: 'n', payload: { node: terminal.nodes[0] } });
+    state.handleAppEvent({ type: 'canvas:updated', projectId: 'p', canvasId: 'a', payload: { canvas: terminal } });
+    await state.runNode('n');
+    assert.deepEqual(calls, ['PUT initial', 'run initial-ack', 'PUT cancelled', 'run cancelled-ack'], toasts.join('\n'));
+    assert.equal(canvasSaves.hasUnsavedChanges(), false);
+  });
+}
