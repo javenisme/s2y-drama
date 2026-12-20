@@ -3622,7 +3622,8 @@ function createAppStore(
 
   createProjectFromTemplate: async (templateId, name) => {
     workspaceNavSeq += 1;
-    const { project, canvas } = await api.createProjectFromTemplate({ templateId, name });
+    const { project, canvas, blockedNodes } = await api.createProjectFromTemplate({ templateId, name });
+    if (blockedNodes?.length) get().pushToast(get().locale === 'zh-CN' ? `已导入；${blockedNodes.length} 个节点需调整模型或模式后生成。` : `Imported; ${blockedNodes.length} nodes need model or mode adjustments before generating.`, 'warning');
     const stampedProject = { ...project, sourceTemplateId: project.sourceTemplateId ?? templateId };
     const targetCanvasId = canvas?.id ?? stampedProject.activeCanvasId ?? stampedProject.canvases?.[0]?.id ?? 'canvas-1';
     set((state) => ({

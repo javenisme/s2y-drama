@@ -46,6 +46,8 @@ export interface PrismTemplateCatalogStatus {
 }
 
 export interface PrismTemplateCatalogOptions {
+  /** Release-reviewed publication. Never follows the remote channel when set. */
+  pinnedPublication?: { file: string; sha256: string };
   repoRoot?: string;
   cacheDir?: string;
   env?: 'prod' | 'dev' | 'off';
@@ -243,6 +245,7 @@ export class PrismTemplateCatalog {
   private readonly extraAllowedOrigins: string[];
   private readonly channelBaseUrl?: string;
 
+  private readonly pinnedPublication?: { file: string; sha256: string };
   private publication: PrismTemplatePublicationDoc | null = null;
   private lastCheckedAt = 0;
   private lastSyncedAt: string | null = null;
@@ -255,6 +258,7 @@ export class PrismTemplateCatalog {
 
   constructor(options: PrismTemplateCatalogOptions = {}) {
     this.mode = resolvePrismMode(options.env);
+    this.pinnedPublication = options.pinnedPublication;
     this.resourceId = (
       options.resourceId ??
       process.env.OPENTV_PRISM_RESOURCE_ID ??
@@ -318,6 +322,23 @@ export class PrismTemplateCatalog {
 
   async syncWithResult(force = false): Promise<string | null> {
     if (this.mode === 'off') return null;
+    if (this.pinnedPublication) {
+      if (this.publication && !force) return this.lastError;
+      try {
+        const bytes = await readFile(this.pinnedPublication.file);
+        if (bytes.length > MAX_CATALOG_BYTES || sha256Hex(bytes) !== this.pinnedPublication.sha256) {
+          throw new Error('Pinned template publication integrity check failed');
+        }
+        const parsed = parsePrismTemplatePublication(JSON.parse(bytes.toString('utf8')), 'prod', this.resourceId);
+        this.publication = parsed;
+        this.usingSnapshot = true;
+        this.lastSyncedAt = new Date().toISOString();
+        this.lastError = null;
+      } catch (error) {
+        this.lastError = error instanceof Error ? error.message : String(error);
+      }
+      return this.lastError;
+    }
     while (this.inflight) {
       if (!force || this.inflightForce) {
         return this.inflight;

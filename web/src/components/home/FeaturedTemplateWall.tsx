@@ -283,6 +283,7 @@ export function FeaturedTemplateWall({
     }
     if (busy) return;
     const mode = resolveTemplateMode(item);
+    if (HOSTED && mode !== 'canvas' && !item.creationPrompt?.trim()) { setPreviewId(item.id); return; }
     const trackedTemplateId = normalizeTrackingTemplateId(item.serverTemplateId ?? item.id, true);
     trackUiClick(trigger === 'detail_modal' ? 'template_detail' : 'featured_wall', 'use_template', {
       ...(trackedTemplateId ? { template_id: trackedTemplateId } : {}),
@@ -328,7 +329,7 @@ export function FeaturedTemplateWall({
       });
       pushToast(
         mode === 'canvas'
-          ? (zh ? `已打开「${title}」，可直接微调或运行` : `Opened "${title}" in canvas`)
+          ? (HOSTED ? (zh ? `已导入「${title}」，请检查模型、参数和报价后生成` : `Imported "${title}". Review models, settings and quote before generating.`) : (zh ? `已打开「${title}」，可直接微调或运行` : `Opened "${title}" in canvas`))
           : (zh ? `已基于「${title}」创建复刻项目，提示词已写入 AI 导演台` : `Created remix project for "${title}"`),
         'success',
       );
@@ -449,9 +450,10 @@ export function FeaturedTemplateWall({
             const subtitle = zh ? item.subtitleZh : item.subtitleEn;
             const sample = item.sample;
             const mode = resolveTemplateMode(item);
-            const metaLine =
+            const previewOnly = HOSTED && mode !== 'canvas' && !item.creationPrompt?.trim();
+            const metaLine = previewOnly ? (zh ? '参考预览 · 暂不支持一键复刻' : 'Reference preview · Remix unavailable') :
               mode === 'canvas'
-                ? `${zh ? '含画布' : 'Canvas'} · ${item.nodeCount} ${zh ? '节点' : 'nodes'} · ${item.durationLabel || item.estCost}${subtitle ? ` · ${subtitle}` : ''}`
+                ? `${HOSTED ? (zh ? '可导入 · 生成前检查模型' : 'Importable · Review models before generating') : (zh ? '含画布' : 'Canvas')} · ${item.nodeCount} ${zh ? '节点' : 'nodes'} · ${item.durationLabel || item.estCost}${subtitle ? ` · ${subtitle}` : ''}`
                 : mode === 'reference'
                   ? `${zh ? '画布参考' : 'Blueprint'} · ${item.nodeCount} ${zh ? '节点' : 'nodes'}${item.durationLabel ? ` · ${item.durationLabel}` : ''}${subtitle ? ` · ${subtitle}` : ''}`
                   : remixMetaLine(zh, item.category, item.aspectRatio, item.durationLabel || item.episodesLabel);
@@ -477,7 +479,7 @@ export function FeaturedTemplateWall({
                   ? `remix-template-${item.serverTemplateId}`
                   : `featured-case-${item.id}`}
                 actionLabel={`${t.home.useTemplate} ${title}`}
-                disabled={busy}
+                disabled={busy || previewOnly}
                 loading={openingCaseId === item.id}
                 onUse={() => void onOpenCanvas(item, 'card_direct', position)}
               />

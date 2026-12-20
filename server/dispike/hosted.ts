@@ -1,3 +1,5 @@
+import { preservedTemplatePreviewBody } from './template-edit.ts';
+import { hostedTemplateCatalogOptions } from './template-catalog.ts';
 import { LinkPreviews } from '../remake/link-preview.ts';
 import { HostedInteractiveShares } from '../interactive/hosted-share.ts';
 import { Hono } from 'hono';
@@ -114,7 +116,7 @@ export function createHostedApp(options: HostedOptions = {}) {
         const projects = path.join(accountRoot, 'projects');
         await mkdir(path.join(accountRoot, 'exports'), { recursive: true, mode: 0o700 });
         const provider = new DispikeProvider(configPath, projects, new DispikeGateway(credential, fetcher));
-        const handle = await createServer({ projectsDir: projects, configPath, providerService: provider, disableLocalIntegrations: true, templatesPath: path.join(accountRoot, 'templates.json'), prismCatalog: { env: 'off', cacheDir: path.join(accountRoot, 'template-cache') }, skills: { homeDir: accountRoot, includeCustom: false, sourceMode: 'repository' }, enableWatcher: false, writeRuntimeState: false,
+        const handle = await createServer({ projectsDir: projects, configPath, providerService: provider, disableLocalIntegrations: true, templatesPath: path.join(accountRoot, 'templates.json'), prismCatalog: hostedTemplateCatalogOptions(path.join(accountRoot, 'template-cache')), skills: { homeDir: accountRoot, includeCustom: false, sourceMode: 'repository' }, enableWatcher: false, writeRuntimeState: false,
           canAccessProject: (_req, id) => safeId.test(id) && existsSync(path.join(projects, id, 'project.json')),
           getUserDataScope: () => ({ accountId: credential.userId, workspaceId: credential.userId }), trustedOrigins: [origin],
           jobLimits: { tempRoot: path.join(accountRoot, 'exports'), concurrency: 3 }, tracking: { initialTelemetryEnabled: false },
@@ -211,7 +213,14 @@ export function createHostedApp(options: HostedOptions = {}) {
     let body: unknown;
     if (mutation(c.req.method) && c.req.header('content-type')?.includes('application/json')) {
       body = await c.req.raw.clone().json().catch(() => null);
-      if (pathname !== '/api/dispike/quote' && !safeHostedBody(body)) return c.json({ error: '不支持本地路径、外部地址或自定义供应商。' }, 400);
+      if (pathname !== '/api/dispike/quote' && !safeHostedBody(body)) {
+        let preservesPreview = false;
+        if (c.req.method === 'PUT' && /^\/api\/projects\/[a-zA-Z0-9_-]+\/canvases\/[a-zA-Z0-9_-]+$/.test(pathname)) {
+          const { canvas } = await revisionFor(runtime, pathname, body);
+          preservesPreview = Boolean(canvas && safeHostedBody(preservedTemplatePreviewBody(body, canvas)));
+        }
+        if (!preservesPreview) return c.json({ error: '不支持本地路径、外部地址或自定义供应商。' }, 400);
+      }
     }
     if (pathname === '/api/dispike/quote' && c.req.method === 'POST') {
       const input = body as { path?: string; body?: unknown } | null;

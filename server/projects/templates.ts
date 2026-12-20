@@ -747,6 +747,7 @@ export class TemplateStore {
       let { project, canvas } = await importProjectZip(projectStore, zipBytes, {
         fromTemplate: true, name: opts.name?.trim() || template.name,
       });
+      const blockedNodes: BlockedNode[] = [];
       if (opts.providers) {
         const routing = await loadGraphModels(opts.providers, [], { allowFallbackOnly: true });
         if (routing) {
@@ -756,10 +757,11 @@ export class TemplateStore {
               const saved = await projectStore.updateCanvas(project.id, ref.id, { nodes: doc.nodes });
               if (ref.id === canvas.id) canvas = saved;
             }
+            blockedNodes.push(...(routing.report(doc.nodes).blockedNodes ?? []));
           }
         }
       }
-      return { project: await projectStore.updateProject(project.id, { sourceTemplateId: template.id }), canvas, template };
+      return { project: await projectStore.updateProject(project.id, { sourceTemplateId: template.id }), canvas, template, ...(blockedNodes.length ? { blockedNodes } : {}) };
     }
 
     const { nodes, edges, ...report } = await cloneAndRemapTemplateGraph(template, opts.providers);

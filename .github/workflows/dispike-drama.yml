@@ -29,6 +29,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run test:hosted
+      - name: Hosted template catalog and preview edit isolation
+        run: node --experimental-strip-types --test tests/dispike-template-catalog.test.ts tests/templates-cms.test.ts
       - run: npm run build
       - run: node --experimental-strip-types --test tests/dispike-hosted-browser.test.ts
       - run: npm run build:test-local

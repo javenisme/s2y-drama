@@ -261,6 +261,7 @@ export function mapPrismPublicationToTemplates(
   const locales = Object.keys(pub.content);
   const primaryLocale =
     locales.find((l) => l.toLowerCase() === preferredLocale.toLowerCase()) ??
+    locales.find((l) => l.toLowerCase() === preferredLocale.toLowerCase().split('-')[0]) ??
     locales.find((l) => l.toLowerCase() === pub.defaultLocale.toLowerCase()) ??
     locales[0];
   if (!primaryLocale) return [];
@@ -299,7 +300,7 @@ export function mapPrismPublicationToTemplates(
     if (rows) {
       for (const [loc, row] of rows) {
         if (row.isVisible === false) continue;
-        i18n[loc] = {
+        i18n[loc === 'en' ? 'en-US' : loc] = {
           name: row.name,
           description: row.summary,
           ...(row.badge ? { badge: row.badge } : {}),
