@@ -71,9 +71,9 @@
     "lint:harness": "oxlint --deny-warnings",
     "verify": "od-harness verify",
     "start:hosted": "node --experimental-strip-types server/dispike/hosted.ts",
-    "test:hosted": "node --experimental-strip-types --test tests/dispike-hosted.test.ts tests/dispike-dispatch.test.ts",
+    "test:hosted": "node --experimental-strip-types --test tests/dispike-hosted.test.ts tests/dispike-voice.test.ts tests/dispike-dispatch.test.ts",
     "build:test-local": "node scripts/build-local-test.mjs",
-    "test:core": "npm run build:test-local && node --experimental-strip-types --test tests/dispike-hosted.test.ts tests/dispike-dispatch.test.ts tests/tracert-tracking.test.ts tests/router-spa.test.ts tests/unit.test.ts tests/mcp-agent.test.ts"
+    "test:core": "npm run build:test-local && node --experimental-strip-types --test tests/dispike-hosted.test.ts tests/dispike-voice.test.ts tests/dispike-dispatch.test.ts tests/tracert-tracking.test.ts tests/router-spa.test.ts tests/unit.test.ts tests/mcp-agent.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
