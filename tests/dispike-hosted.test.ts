@@ -485,3 +485,28 @@ test('hosted link previews reject anonymous, private destinations and extra cred
   assert.equal(calls, 0);
   assert.equal((await host.app.request('/api/remake/adapt/analyze', request(cookie, 'POST', { videoUrl: 'https://example.org/a.mp4' }))).status, 403);
 });
+
+test('voice planning is account scoped, one-use paid text only, revision-bound, and never modifies the canvas', async () => {
+  const root=await mkdtemp(path.join(os.tmpdir(),'drama-voice-')); let paid=0;
+  const fetcher:typeof fetch=async(input,init)=>{
+    if(String(input).endsWith('/v1/chat/completions')) { paid++; return Response.json({choices:[{message:{content:JSON.stringify({summary:'新增文本',actions:[{type:'addNode',nodeType:'text',label:'故事',prompt:'故事开头'}]})}}]}); }
+    return fakeFetch(input,init);
+  };
+  const host=createHostedApp({root,origin,fetcher,verify:async token=>credential(token)});
+  try {
+    const cookie=await signedIn(host.app,userA); const other=await signedIn(host.app,userB);
+    const {project}=await (await host.app.request('/api/projects',request(cookie,'POST',{name:'Voice'}))).json();
+    const url=`/api/projects/${project.id}/canvases/${project.activeCanvasId}`;
+    const {canvas}=await (await host.app.request(url,request(cookie))).json();
+    const body={projectId:project.id,canvasId:project.activeCanvasId,prompt:'新建文本节点',revision:canvas.revision};
+    const route='/api/dispike/voice/plan';
+    assert.equal((await host.app.request(route,request(cookie,'POST',body))).status,409); assert.equal(paid,0);
+    const denied=await host.app.request('/api/dispike/quote',request(other,'POST',{path:route,body})); assert.notEqual(denied.status,200); assert.equal(paid,0);
+    const {token}=await (await host.app.request('/api/dispike/quote',request(cookie,'POST',{path:route,body}))).json();
+    const init=request(cookie,'POST',body); (init.headers as Record<string,string>)['x-dispike-confirmation']=token;
+    const response=await host.app.request(route,init); assert.equal(response.status,200,await response.clone().text()); assert.equal(paid,1);
+    assert.equal((await response.json()).plan.actions[0].type,'addNode');
+    assert.equal((await host.app.request(route,init)).status,409); assert.equal(paid,1);
+    const after=await (await host.app.request(url,request(cookie))).json(); assert.deepEqual(after.canvas.nodes,canvas.nodes); assert.equal(after.canvas.revision,canvas.revision);
+  } finally { await host.close(); await rm(root,{recursive:true,force:true}); }
+});

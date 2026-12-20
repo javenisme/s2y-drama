@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { VOICE_DRAFT_EVENT } from '../components/voice/voiceDraft';
 import { Button } from 'open-design-ui/button';
 import { useAppStore } from '../store/useAppStore';
 
@@ -6,6 +7,14 @@ export function DispikeDirectorPanel() {
   const projectId = useAppStore(s => s.activeProjectId); const canvasId = useAppStore(s => s.activeCanvasId);
   const openCanvas = useAppStore(s => s.openCanvas);
   const [prompt, setPrompt] = useState(''); const [busy, setBusy] = useState(false); const [result, setResult] = useState('');
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const draft = (event as CustomEvent).detail;
+      if (draft?.projectId === projectId && draft?.canvasId === canvasId && typeof draft.text === 'string') setPrompt(draft.text.slice(0, 4000));
+    };
+    window.addEventListener(VOICE_DRAFT_EVENT, receive);
+    return () => window.removeEventListener(VOICE_DRAFT_EVENT, receive);
+  }, [projectId, canvasId]);
   async function direct() {
     if (!projectId || !canvasId || !prompt.trim()) return;
     setBusy(true); setResult('');

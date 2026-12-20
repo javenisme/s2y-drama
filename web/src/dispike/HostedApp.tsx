@@ -1,6 +1,7 @@
 import { accountFirstName } from './accountName';
 import { useCallback, useEffect, useState } from 'react';
 import { App } from '../App';
+import { HostedVoiceCompanion } from '../components/voice/HostedVoiceCompanion';
 import { Button } from 'open-design-ui/button';
 import { useAppStore } from '../store/useAppStore';
 import './hosted.css';
@@ -54,7 +55,7 @@ export function HostedApp() {
     <p className="drama-muted">与 Dispike 共用账户和 Credits。创建项目免费，模型生成按用量计费。</p>
     <nav><a href="https://dispike.com/pricing">价格</a><a href="https://dispike.com/docs">帮助</a><a href="https://dispike.com/privacy">隐私政策</a></nav>
   </main>;
-  return <AccountContext value={{ account, refresh }}><App /></AccountContext>;
+  return <AccountContext value={{ account, refresh }}><App /><HostedVoiceCompanion key={account.userId} /></AccountContext>;
 }
 
 export function DispikeCloudDialog({ kind }: { kind: string }) {
