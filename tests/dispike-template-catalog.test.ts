@@ -92,7 +92,7 @@ test('hosted PUT saves original imported preview but rejects URL replacement and
     const a = await sign(uid); const b = await sign(other);
     await host.app.request('/api/projects', request(a, 'POST', {name:'initialize'}));
     const store = new ProjectStore(path.join(root,uid,'projects'));
-    const {project,canvas} = await store.createProject({name:'Imported fixture',initialNodes:[{id:'n-1',type:'image',position:{x:0,y:0},data:{label:'upstream preview',status:'completed',providerId:'dispike',model:DEFAULTS.image,outputAssets:[{id:'a-1',kind:'image',relativePath:'remote/a.png',url:'https://r.open-design.ai/files/fixture'}]}}]});
+    const {project,canvas} = await store.createProject({name:'Imported fixture',initialNodes:[{id:'n-1',type:'image',position:{x:0,y:0},data:{nodeType:'image',label:'upstream preview',status:'completed',providerId:'dispike',model:DEFAULTS.image,outputAssets:[{id:'a-1',kind:'image',name:'fixture.png',createdAt:'2026-12-20T00:00:00.000Z',relativePath:'remote/a.png',url:'https://r.open-design.ai/files/fixture'}]}}]});
     const route=`/api/projects/${project.id}/canvases/${canvas.id}`;
     const saved=await host.app.request(route,request(a,'PUT',{nodes:canvas.nodes,edges:canvas.edges,name:'Edited title'}));
     assert.equal(saved.status,200,await saved.clone().text());
