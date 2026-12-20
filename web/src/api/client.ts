@@ -776,14 +776,14 @@ export const api = {
   async createProjectFromTemplate(input: {
     templateId: string;
     name?: string;
-  }): Promise<{ project: ProjectMetadata; canvas?: CanvasDocument }> {
+  }): Promise<{ project: ProjectMetadata; canvas?: CanvasDocument; blockedNodes?: Array<{ nodeId: string; reason: string }> }> {
     const data = await requestJob<Record<string, unknown>>('/projects/from-template', {
       method: 'POST',
       body: JSON.stringify(input),
     });
     const project = unwrap<ProjectMetadata>(data, 'project');
     const canvas = 'canvas' in data ? (data.canvas as CanvasDocument) : undefined;
-    return { project, canvas };
+    return { project, canvas, blockedNodes: Array.isArray(data.blockedNodes) ? data.blockedNodes as Array<{ nodeId: string; reason: string }> : undefined };
   },
 
   async createCanvasFromTemplate(

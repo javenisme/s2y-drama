@@ -1,3 +1,4 @@
+import { HOSTED } from '../../dispike/environment';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import RiArrowRightLine from 'open-design-ui/icons/arrow-right-line';
 import RiCheckLine from 'open-design-ui/icons/check-line';
@@ -855,6 +856,7 @@ export function TemplateDetailModal({
                     })()}
                   </div>
 
+                  {HOSTED && <p className="otv-tpl-footnote">{zh ? '画布可导入编辑；生成前请检查账户可用模型、特殊模式、素材和报价。参考案例暂不支持一键复刻。' : 'Import canvases to edit. Review available models, modes, assets and quote before generating. Reference cases are preview only.'}</p>}
                   <div className="otv-tpl-actions">
                     <div className="otv-tpl-actions-row">
                       <Button
@@ -863,7 +865,7 @@ export function TemplateDetailModal({
                         size="lg"
                         className="otv-tpl-cta-primary"
                         data-testid="use-preview-template"
-                        disabled={busy}
+                        disabled={busy || (HOSTED && mode !== 'canvas' && !item.creationPrompt?.trim())}
                         loading={openingCaseId === item.id}
                         onClick={() => {
                           closingViaActionRef.current = true;
@@ -871,7 +873,7 @@ export function TemplateDetailModal({
                           onRemix(item);
                         }}
                       >
-                        {zh ? '一键做同款' : 'Remix Template'}
+                        {HOSTED && mode !== 'canvas' && !item.creationPrompt?.trim() ? (zh ? '仅供参考预览' : 'Reference preview only') : (zh ? '一键做同款' : 'Remix Template')}
                       </Button>
 
                       {!canOpenCanvas && (

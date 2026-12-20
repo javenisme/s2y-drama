@@ -1,3 +1,4 @@
+import { bindDispikeTemplateModel } from '../../shared/dispike-template-models.ts';
 import {
   accountCandidates,
   accountModality,
@@ -67,6 +68,7 @@ export async function loadGraphModels(
   opts: { allowFallbackOnly?: boolean } = {},
 ) {
   const providers = await service.listProviders();
+  const hostedDispike = providers.some(p => p.id === 'dispike' && p.enabled);
   const hasOpenDesignProvider = providers.some(p => p.kind === 'opendesign-account' && p.enabled);
   const atlasHasKey = providers.some(p => p.kind === 'atlascloud' && p.enabled && p.hasApiKey);
   const wantsOpenDesignPin = inputs.some(
@@ -79,7 +81,7 @@ export async function loadGraphModels(
   const account = !atlasHasKey && hasOpenDesignProvider && signedIn;
   const loadAccountCatalog = account || (hasOpenDesignProvider && signedIn && wantsOpenDesignPin);
   if (!loadAccountCatalog && !inputs.length && !opts.allowFallbackOnly) return;
-  const { models, warnings } = opts.allowFallbackOnly
+  const { models, warnings } = opts.allowFallbackOnly || hostedDispike
     ? await service.listModelsWithWarnings()
     : loadAccountCatalog
       ? await service.listModelsWithWarnings({ providerId: 'opendesign-account' })
@@ -95,6 +97,13 @@ export async function loadGraphModels(
   const defaults = account ? (await service.getUserSettings()).defaultModels : undefined;
 
   function bind(type: NodeType, data: Partial<CanvasNodeData>, allowAlternative = true, allowUnsupportedExternal = false) {
+    if (hostedDispike) {
+      if (allowUnsupportedExternal) {
+        bindDispikeTemplateModel(type, data, models);
+        if (['text', 'script', 'director', 'image', 'video', 'audio'].includes(type)) data.providerId = 'dispike';
+      }
+      return;
+    }
     if (type === 'audio' && data.providerId) {
       const provider = providers.find(item => item.id === data.providerId);
       if (provider?.kind === 'openai-compatible' || isArkProvider(data.providerId, '')) {
@@ -173,6 +182,11 @@ export async function loadGraphModels(
     let changed = false;
     for (const node of canvas.nodes) {
       const { type, data } = node;
+      if (hostedDispike) {
+        if (bindDispikeTemplateModel(type, data, models, templateReferenceCount(canvas, node))) changed = true;
+        if (['text', 'script', 'director', 'image', 'video', 'audio'].includes(type) && data.providerId !== 'dispike') { data.providerId = 'dispike'; changed = true; }
+        continue;
+      }
       if (type !== 'image' && type !== 'video' && type !== 'audio') continue;
       const referenceCount = templateReferenceCount(canvas, node);
       if (type === 'audio' || referenceCount > 1) {
@@ -195,6 +209,17 @@ export async function loadGraphModels(
 
   function report(nodes: CanvasNode[]) {
     const blockedNodes: BlockedNode[] = [];
+    if (hostedDispike) {
+      for (const { id, type, data } of nodes) {
+        const modality = type === 'image' || type === 'video' || type === 'audio' ? type :
+          type === 'text' || type === 'script' || type === 'director' ? 'text' : undefined;
+        if (!modality) continue;
+        if (!models.some(m => m.id === data.model && m.providerId === 'dispike' && m.modality === modality && m.available !== false)) {
+          blockedNodes.push({ nodeId: id, label: data.label, modality, reason: '此模板节点需要选择当前账户支持的模型与模式后再生成。 Choose an available model and mode before generating.' });
+        }
+      }
+      return blockedNodes.length ? { blockedNodes } : {};
+    }
     function checkVoice(nodeId: string, data: CanvasNodeData, model: ModelDescriptor) {
       if (model.modality !== 'audio' || !model.categories.includes('TEXT-TO-SPEECH')) return;
       if (speechVoiceState(model, data).blocked) {
