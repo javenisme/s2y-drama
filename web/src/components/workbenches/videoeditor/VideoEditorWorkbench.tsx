@@ -122,7 +122,7 @@ function sanitizeDownloadFilename(label: string, fallback?: string): string {
     .replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
-  const base = cleaned || fallback?.trim() || 'opendesign-tv-final.mp4';
+  const base = cleaned || fallback?.trim() || 'dispike-final.mp4';
   return /\.mp4$/i.test(base) ? base : `${base}.mp4`;
 }
 

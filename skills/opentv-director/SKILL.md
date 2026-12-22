@@ -38,7 +38,7 @@ OpenDesign TV watches the project directory with `fs.watch` and emits SSE `canva
 - `opentv_list_projects` — List all local/linked projects.
 - `opentv_create_project` — Create a new project (`name`, `kind`: `'short-drama' | 'comic-drama' | 'video' | 'custom'`, `aspectRatio`: `'9:16' | '16:9' | '1:1' | '4:3' | '3:4'`, optional `rootDir`).
 - `opentv_open_project` — Open a project by `projectId` or bind an existing folder by `rootDir`.
-- `opentv_export_project` — Export project as portable `.opentv.zip`.
+- `opentv_export_project` — Export project as portable `.zip`.
 - `opentv_list_templates` — List built-in and user-saved `WorkflowTemplate`s (`short-drama`, `comic-drama`, `lipsync`, `commercial`, `custom`).
 - `opentv_instantiate_template` — Create a new project or a new canvas tab inside an existing project from a `templateId`.
 - `opentv_list_canvases` — List canvases in a project.

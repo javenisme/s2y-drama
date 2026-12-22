@@ -437,14 +437,14 @@ async function main() {
     await page.waitForSelector('.react-flow__node', { timeout: 15_000 });
     await sleep(600);
 
-    // Verify .opentv.zip HTTP export endpoint returns valid zip
+    // Verify .zip HTTP export endpoint returns valid zip
     const exportCheck = await page.evaluate(async () => {
       const res = await fetch('/api/projects/short-drama-neon-rain/export?wait=1');
       const buf = await res.arrayBuffer();
       return { status: res.status, ct: res.headers.get('content-type'), bytes: buf.byteLength };
     });
     assert.equal(exportCheck.status, 200);
-    assert.ok(exportCheck.bytes > 1000, 'Expected non-empty .opentv.zip export');
+    assert.ok(exportCheck.bytes > 1000, 'Expected non-empty .zip export');
 
     // Fit View so full Neon Rain DAG is centered cleanly
     const fitBtn = await page.$('button[aria-label="适应画布视图"], button[aria-label="Fit View"]');

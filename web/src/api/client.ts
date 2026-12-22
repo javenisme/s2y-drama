@@ -1019,7 +1019,7 @@ export const api = {
     }
     const disposition = res.headers.get('content-disposition') ?? '';
     const match = disposition.match(/filename="([^"]+)"/);
-    const filename = match?.[1] || 'opendesign-tv-diagnostics.zip';
+    const filename = match?.[1] || 'dispike-diagnostics.zip';
     return { blob: await res.blob(), filename };
   },
 

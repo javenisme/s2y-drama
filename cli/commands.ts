@@ -878,7 +878,7 @@ export async function dispatchCommand(
       if (sub === 'import') {
         const zipPath = rest[0]?.trim();
         if (!zipPath) {
-          throw new CliError('USAGE_ERROR', 'Usage: opentv project import <archive.opentv.zip> [--name <name>] [--use]', {
+          throw new CliError('USAGE_ERROR', 'Usage: opentv project import <archive.zip> [--name <name>] [--use]', {
             exitCode: CLI_EXIT.USAGE,
           });
         }

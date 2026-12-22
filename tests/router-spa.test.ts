@@ -1102,7 +1102,7 @@ describe('OpenDesign TV History Router & SPA Fallback Tests', () => {
     await page.keyboard.down('Shift');
     await page.keyboard.press('Tab');
     await page.keyboard.up('Shift');
-    await page.waitForFunction(selector => document.querySelector(selector)?.textContent?.includes('.opendesign-tv.zip'), {}, tip);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent?.includes('.zip'), {}, tip);
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Import');
     await page.keyboard.press('Escape');
     assert.equal(await page.$(tip), null);
@@ -1416,7 +1416,7 @@ describe('OpenDesign TV History Router & SPA Fallback Tests', () => {
       await page.click('[data-testid="export-bundle-download"]');
       const { jobId } = await (await exported).json() as { jobId: string };
       assert.equal((await polled).url(), `${url}/api/jobs/${jobId}?projectId=${project.id}`);
-      const zipPath = path.join(downloadPath, 'router-test-drama.opendesign-tv.zip');
+      const zipPath = path.join(downloadPath, 'router-test-drama.zip');
       for (let i = 0; i < 100 && !existsSync(zipPath); i++) {
         await new Promise(resolve => setTimeout(resolve, 50));
       }
