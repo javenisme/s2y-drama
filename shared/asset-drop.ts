@@ -79,7 +79,7 @@ export const SUPPORTED_DROP_EXTENSIONS: readonly string[] = [
 export const ASSET_UPLOAD_ACCEPT =
   'image/*,video/*,audio/*,.txt,.md,.markdown,.srt,.vtt,.json,.csv,.fountain,.glb,.gltf,.obj,.stl,.3mf';
 
-export const HOME_IMPORT_ACCEPT = `${ASSET_UPLOAD_ACCEPT},.zip,.opendesign-tv.zip,.opentv.zip`;
+export const HOME_IMPORT_ACCEPT = `${ASSET_UPLOAD_ACCEPT},.zip`;
 
 function extractExt(filename: string): string {
   const base = filename.trim().split(/[\\/]/).pop() ?? '';

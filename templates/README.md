@@ -9,7 +9,7 @@ OpenDesign TV is an open-source repository designed for fast cloning without cor
 - **Ordinary Git files must stay `<= 1 MiB`** (enforced on every PR by `scripts/check-repository-storage.ts`).
 - **Large media and multi-canvas project packs** (`.mp4`, `.glb`, `.zip`, reference images) belong in **Git LFS** (`.lfsconfig` sets `fetchexclude = *`, so regular `git clone` only fetches ~130-byte pointers).
 - After a template PR merges to `main`:
-  1. `publish-template-catalog.yml` packs any full template bundle into a deterministic `.opentv.zip`, uploads it to immutable public Cloudflare R2 (`https://releases.open-design.ai/open-tv/templates/objects/<sha256>.zip`), verifies SHA-256 readback, records the lock in `templates/workflow-downloads.json`, and cleans heavy bundle payloads out of `main` via an automated cleanup PR.
+  1. `publish-template-catalog.yml` packs any full template bundle into a deterministic `.zip`, uploads it to immutable public Cloudflare R2 (`https://releases.open-design.ai/open-tv/templates/objects/<sha256>.zip`), verifies SHA-256 readback, records the lock in `templates/workflow-downloads.json`, and cleans heavy bundle payloads out of `main` via an automated cleanup PR.
   2. `deploy-templates-dev.yml` stages the catalog for review. New templates stay hidden until approved.
 - **Local development requires no deployment credentials.** Local clones consume the public Prism CDN (`https://r.open-design.ai`) and public R2 bundles (`https://releases.open-design.ai`), with automatic offline fallback to the lightweight JSON templates in this folder.
 
@@ -19,7 +19,7 @@ OpenDesign TV is an open-source repository designed for fast cloning without cor
 templates/workflows/<slug>/
   template.json        # Required: metadata, i18n, and inline workflow graph (nodes + edges)
   cover.webp           # Optional: small cover image (<= 150 KB recommended)
-  bundle/              # Optional (in PR only): full project.json + canvases/ + assets/ for .opentv.zip
+  bundle/              # Optional (in PR only): full project.json + canvases/ + assets/ for .zip
                        # Automatically uploaded to R2 & cleaned after merge to main
 ```
 
@@ -42,7 +42,7 @@ OPENTV_PRISM_ENV=off npm run dev
 Additional optional overrides (also listed in `.env.example`):
 
 - `OPENTV_PRISM_RESOURCE_ID`: override the Prism Resource UUID (defaults to `59e8f943-a7b5-4279-a93e-63230b575004`).
-- `OPENTV_TEMPLATE_CACHE_DIR`: override local snapshot and `.opentv.zip` bundle cache directory (defaults to `~/.opentv/cache`).
+- `OPENTV_TEMPLATE_CACHE_DIR`: override local snapshot and `.zip` bundle cache directory (defaults to `~/.opentv/cache`).
 
 Inspect live sync status or force a refresh while the server is running:
 

@@ -1356,7 +1356,7 @@ function buildHtml(assets) {
         <div class="deliverables">
           <div class="deliv-row">final.mp4 + .srt <span>TikTok · Reels · Shorts</span></div>
           <div class="deliv-row">cost-report.json <span>Auditable Ledger</span></div>
-          <div class="deliv-row">.opentv.zip <span>Git &amp; Portable Share</span></div>
+          <div class="deliv-row">.zip <span>Git &amp; Portable Share</span></div>
         </div>
       </div>
     </div>

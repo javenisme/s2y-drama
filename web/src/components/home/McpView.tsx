@@ -84,7 +84,7 @@ const TOOL_ZH_SUMMARY: Record<string, { summary: string; keywords: string }> = {
     keywords: '打开 预览 浏览器 跳转 聚焦 画布 preview studio',
   },
   opentv_export_project: {
-    summary: '将项目画布、剧本与本地素材打包导出为便携式 .opendesign-tv.zip 归档。',
+    summary: '将项目画布、剧本与本地素材打包导出为便携式 .zip 归档。',
     keywords: '导出 打包 归档 zip 迁移 分享 项目',
   },
   opentv_list_canvases: {

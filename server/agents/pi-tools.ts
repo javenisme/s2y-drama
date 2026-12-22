@@ -195,8 +195,8 @@ async function writeArchive(root: string, filename: string, buffer: Buffer, sign
     if (error.code !== 'EEXIST') throw error;
   });
   await checkProjectPath(root, 'exports');
-  const stem = filename.replace(/\.(?:opendesign-tv|opentv)\.zip$/i, '').replace(/[^\p{L}\p{N}_-]/gu, '-').slice(0, 48);
-  const file = `${stem || 'project'}-${randomUUID()}.opendesign-tv.zip`;
+  const stem = filename.replace(/(?:\.(?:opendesign-tv|opentv))?\.zip$/i, '').replace(/[^\p{L}\p{N}_-]/gu, '-').slice(0, 48);
+  const file = `${stem || 'project'}-${randomUUID()}.zip`;
   await writeFile(path.join(directory, file), buffer, { flag: 'wx', signal });
   return 'exports/' + file;
 }

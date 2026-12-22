@@ -197,7 +197,7 @@ const pendingBundlePaths: string[] = [];
 
 function isBundleFilePath(filePath: string): boolean {
   const lower = filePath.toLowerCase();
-  return lower.endsWith('.opendesign-tv.zip') || lower.endsWith('.opentv.zip');
+  return lower.endsWith('.zip');
 }
 
 function findBundleArg(argv: string[]): string | null {

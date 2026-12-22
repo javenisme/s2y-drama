@@ -186,7 +186,7 @@ test('all 37 project tools execute in process against a session project', async 
     assert.equal(opts.audioTracks?.[0].role, 'voiceover');
   }
   const exported = await call('export_project');
-  assert.match(exported.relativePath, /^exports\/test-[a-f0-9-]+\.opendesign-tv\.zip$/);
+  assert.match(exported.relativePath, /^exports\/test-[a-f0-9-]+\.zip$/);
   const project = await projectStore.getProject(ctx.projectId);
   const zip = await readFile(path.join(project.rootDir, exported.relativePath));
   assert.equal(zip.subarray(0, 2).toString(), 'PK');
@@ -473,7 +473,7 @@ test('export ignores user paths, creates unique archives and refuses a linked ex
     const result = await tool('export_project').execute({ outputPath }, ctx);
     assert.ok(!result.isError, text(result));
     const { relativePath } = JSON.parse(text(result));
-    assert.match(relativePath, /^exports\/[\w-]+\.opendesign-tv\.zip$/);
+    assert.match(relativePath, /^exports\/[\w-]+\.zip$/);
     const zip = await JSZip.loadAsync(await readFile(path.join(rootDir, relativePath)));
     assert.equal(zip.file(/\/sessions\//).length, 0);
   }

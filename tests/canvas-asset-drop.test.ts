@@ -116,8 +116,8 @@ describe('shared/asset-drop', () => {
   });
 
   it('partitions home import files for zip bundles, mixed assets, and unsupported files', () => {
-    assert.ok(HOME_IMPORT_ACCEPT.includes('.opendesign-tv.zip'));
-    assert.ok(HOME_IMPORT_ACCEPT.includes('.opentv.zip'));
+    assert.ok(HOME_IMPORT_ACCEPT.includes('.zip'));
+    assert.equal(HOME_IMPORT_ACCEPT.includes('.opentv.zip'), false);
     assert.equal(isZipArchiveFile('demo.opendesign-tv.zip'), true);
     assert.equal(isZipArchiveFile('demo.opentv.zip'), true);
     assert.equal(isZipArchiveFile('bundle.zip'), true);

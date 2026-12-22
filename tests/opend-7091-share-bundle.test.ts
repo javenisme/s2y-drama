@@ -126,14 +126,14 @@ describe('OPEND-7091 Share Bundle & Export Modal', () => {
     const disposition = exportRes.headers.get('content-disposition') ?? '';
     assert.match(
       disposition,
-      /^attachment; filename="[A-Za-z0-9._-]+\.opendesign-tv\.zip"; filename\*=UTF-8''[^;\s]+\.opendesign-tv\.zip$/,
+      /^attachment; filename="[A-Za-z0-9._-]+\.zip"; filename\*=UTF-8''[^;\s]+\.zip$/,
       `Expected RFC 5987 Content-Disposition, got: ${disposition}`,
     );
     const utf8Match = disposition.match(/filename\*=UTF-8''([^;\s]+)/);
     assert.ok(utf8Match);
     const decodedUtf8Filename = decodeURIComponent(utf8Match[1]);
     assert.ok(decodedUtf8Filename.includes('雨夜追踪'), `Expected UTF-8 project name in filename*: ${decodedUtf8Filename}`);
-    assert.ok(decodedUtf8Filename.endsWith('.opendesign-tv.zip'));
+    assert.ok(decodedUtf8Filename.endsWith('.zip'));
 
     const zipBytes = Buffer.from(await exportRes.arrayBuffer());
     const zip = await JSZip.loadAsync(zipBytes);
@@ -187,7 +187,7 @@ describe('OPEND-7091 Share Bundle & Export Modal', () => {
     const emojiDisposition = emojiExportRes.headers.get('content-disposition') ?? '';
     const emojiMatch = emojiDisposition.match(/filename\*=UTF-8''([^;\s]+)/);
     assert.ok(emojiMatch, `Expected filename* header for emoji project, got: ${emojiDisposition}`);
-    assert.equal(decodeURIComponent(emojiMatch[1]), `${'a'.repeat(47)}🎬.opendesign-tv.zip`);
+    assert.equal(decodeURIComponent(emojiMatch[1]), `${'a'.repeat(47)}🎬.zip`);
   });
 
   it('opens Export & Share modal directly on Share bundle tab without clipboard access or local path leakage, and roundtrips .opentv.zip into another environment', async (t) => {
@@ -334,10 +334,10 @@ describe('OPEND-7091 Share Bundle & Export Modal', () => {
     assert.equal(enModal.videoSelected, 'false');
     assert.equal(enModal.hasVideoConfirm, false, 'Video stitch confirm button must be hidden on bundle tab');
     assert.equal(enModal.downloadEnabled, true);
-    assert.ok(enModal.downloadName.endsWith('.opendesign-tv.zip'));
+    assert.ok(enModal.downloadName.endsWith('.zip'));
     assert.equal(enModal.downloadName.includes('/'), false, 'Download filename must sanitize path separators');
     assert.equal(enModal.downloadText, 'Download bundle');
-    assert.equal(enModal.modalText.split('.opendesign-tv.zip').length - 1, 1);
+    assert.equal(enModal.modalText.split('.zip').length - 1, 1);
     assert.ok(enModal.modalText.includes('All 2 canvases'));
     assert.ok(enModal.modalText.includes('Includes prompts and project settings'));
     assert.ok(enModal.modalText.includes('Local paths are automatically stripped'));
@@ -494,7 +494,7 @@ describe('OPEND-7091 Share Bundle & Export Modal', () => {
     assert.equal(zhModal.clipboardWrites, 0);
     assert.equal(zhModal.title, '导出与分享');
     assert.equal(zhModal.downloadText, '下载项目包');
-    assert.equal(zhModal.modalText.split('.opendesign-tv.zip').length - 1, 1);
+    assert.equal(zhModal.modalText.split('.zip').length - 1, 1);
     assert.ok(zhModal.modalText.includes('自动移除本机路径'));
     assert.ok(zhModal.modalText.includes('全部 2 张画布'));
     assert.ok(!zhModal.modalText.includes('项目素材'));
@@ -537,7 +537,7 @@ describe('OPEND-7091 Share Bundle & Export Modal', () => {
     );
     await page.click('[data-testid="archive-missing-assets-confirm"]');
     assert.equal((await submitted).status(), 202);
-    const findDownload = async () => (await readdir(downloadPath)).find(name => name.endsWith('.opendesign-tv.zip'));
+    const findDownload = async () => (await readdir(downloadPath)).find(name => name.endsWith('.zip'));
     let filename = await findDownload();
     for (let i = 0; !filename && i < 200; i++) {
       await new Promise(resolve => setTimeout(resolve, 50));

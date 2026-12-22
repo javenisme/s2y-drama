@@ -54,7 +54,7 @@ test('Last Ferry opens with the published stills and a separate 3D prop canvas',
   t.after(() => rm(dir, { recursive: true, force: true }));
   const store = new ProjectStore(dir);
   const example = join(root, 'examples', 'last-ferry');
-  const archive = await readFile(join(example, 'last-ferry.opentv.zip'));
+  const archive = await readFile(join(example, 'last-ferry.zip'));
   const { project, canvas } = await importProjectZip(store, archive);
   const shots = canvas.nodes.find((node) => node.type === 'script')?.data.scriptShots;
   assert.ok(shots);

@@ -9,7 +9,7 @@
 - [x] Write `docs/PRODUCT_SPEC.md`, `docs/REFERENCES.md`, `docs/TODO.md`
 
 ## Stage B — Core Backend, Dual-Mode Providers & Media Engine (`@backend`, `@providers`)
-- [x] Local-folder project store (`project.json`, `canvases/*.canvas.json`, `assets/*`, `sessions/*`, `.opentv.zip` export/import, `linkFolder`)
+- [x] Local-folder project store (`project.json`, `canvases/*.canvas.json`, `assets/*`, `sessions/*`, `.zip` export/import, `linkFolder`)
 - [x] `fs.watch` project folder synchronization + SSE `EventBus`
 - [x] FFmpeg & ffprobe wrapper (`probeMedia`, `stitchClips` with aspect normalization + TTS/BGM audio mixing + sequential voiceover alignment)
 - [x] Topological DAG & single-node workflow executor (`text`, `script`, `director`, `image`, `video`, `audio`, `editor`)
