@@ -32,7 +32,7 @@ COPY --from=web-build /app/templates ./templates
 COPY --from=web-build /app/web/dist ./web/dist
 COPY LICENSE NOTICE ./
 ENV NODE_ENV=production OPENTV_TELEMETRY=0 DO_NOT_TRACK=1 OPENTV_PRISM_ENV=off DRAMA_DATA_DIR=/data PORT=8080 GNM_PYTHON=/opt/gnm/bin/python GNM_CACHE_DIR=/opt/gnm-cache GNM_OFFLINE=1
-RUN mkdir -p /data && chown -R node:node /app /data
+RUN chmod -R a+rX /opt/gnm-cache && mkdir -p /data && chown -R node:node /app /data
 COPY scripts/drama-entrypoint.sh /usr/local/bin/drama-entrypoint
 RUN chmod 755 /usr/local/bin/drama-entrypoint
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/drama-entrypoint"]

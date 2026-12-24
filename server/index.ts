@@ -1,4 +1,4 @@
-import { gnmAvailable, fitCharacter, listCharacters, characterMesh, characterOpenXR, deleteCharacter } from './gnm/characters.ts';
+import { extractPerformance, gnmAvailable, fitCharacter, listCharacters, characterMesh, characterOpenXR, deleteCharacter } from './gnm/characters.ts';
 import { cleanupLocalIntegrations } from './mcp/cleanup.ts';
 import { ChildProcessRegistry } from './child-processes.ts';
 import { ArchiveTooLarge, receiveArchive } from './projects/archive-upload.ts';
@@ -2631,6 +2631,16 @@ export async function createServer(
     const projectId = c.req.param('id');
     await store.getProject(projectId);
     return jobs.run(c, { kind: 'gnm-fit', projectId, cancellable: true, message: '正在拟合角色头部' }, async ({ signal }) => ({ character: await fitCharacter(store, projectId, file, typeof body.name === 'string' ? body.name : '', signal) }), 201);
+  });
+
+  api.post('/projects/:id/gnm/performance', bodyLimit({ maxSize: 25 * 1024 * 1024 + 65536, onError: c => c.json({ error: '视频不能超过 25 MB。' }, 413) }), async c => {
+    if (!gnmAvailable()) return c.json({ error: '表演提取暂不可用。' }, 503);
+    const body = await c.req.parseBody();
+    if (!(body.file instanceof File) || body.consent !== 'true' || body.file.type !== 'video/mp4' || body.file.size > 25 * 1024 * 1024 || body.file.size < 32) return c.json({ error: '请确认视频使用权限，并上传不超过 25 MB 的 MP4。' }, 400);
+    const file = body.file;
+    const projectId = c.req.param('id');
+    await store.getProject(projectId);
+    return jobs.run(c, { kind: 'gnm-performance', projectId, cancellable: true, message: '正在提取视频面部表演' }, async ({ signal }) => ({ performance: await extractPerformance(store, projectId, file, signal) }), 201);
   });
 
   // ==================== SCULTA 3D ENGINE ====================

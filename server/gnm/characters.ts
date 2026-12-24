@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, rename, writeFile, lstat } from 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnManaged, stopChild } from '../child-processes.ts';
-import { decodeGnmHead, decodeGnmOpenXR, GNM_OPENXR_NAMES, GNM_VERTEX_COUNT, GNM_TRIANGLE_COUNT, GNM_EXPRESSIONS } from '../../shared/gnm-head.ts';
+import { parseGnmPerformance, decodeGnmHead, decodeGnmOpenXR, GNM_OPENXR_NAMES, GNM_VERTEX_COUNT, GNM_TRIANGLE_COUNT, GNM_EXPRESSIONS } from '../../shared/gnm-head.ts';
 import type { ProjectStore } from '../projects/store.ts';
 
 export interface GnmCharacter { version: 1; id: string; name: string; createdAt: string; sha256: string; model: 'gnm-head-v4'; sourceDeleted: true; openxrSha256: string; capturedWeights: number[] }
@@ -81,6 +81,40 @@ export async function characterOpenXR(store: ProjectStore, projectId: string, id
 }
 export async function deleteCharacter(store: ProjectStore, projectId: string, id: string) {
   await rm(await directory(store, projectId, id), { recursive: true });
+}
+export async function extractPerformance(store: ProjectStore, projectId: string, video: File, signal: AbortSignal) {
+  if (!gnmAvailable()) throw new Error('Performance extraction is unavailable');
+  if (video.type !== 'video/mp4' || video.size < 32 || video.size > 25 * 1024 * 1024) throw new Error('Use MP4 up to 25 MB');
+  await store.getProject(projectId);
+  signal.throwIfAborted();
+  if (fitting) throw new Error('Fitting is busy; retry shortly');
+  fitting = true;
+  let temp: string | undefined;
+  try {
+    temp = await mkdtemp(path.join(await temporaryRoot(store), `.fit-${process.pid}-`));
+    const input = path.join(temp, 'source.mp4');
+    await writeFile(input, new Uint8Array(await video.arrayBuffer()), { mode: 0o600 });
+    signal.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      const worker = fileURLToPath(new URL('../../scripts/extract-gnm-performance.py', import.meta.url));
+      const child = spawnManaged(process.env.GNM_PYTHON!, [worker, input, temp!], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, OMP_NUM_THREADS: '2', TF_NUM_INTRAOP_THREADS: '2', TF_NUM_INTEROP_THREADS: '2' } });
+      child.stderr?.resume();
+      const abort = () => { void stopChild(child); };
+      signal.addEventListener('abort', abort, { once: true });
+      const timeout = setTimeout(abort, 120_000);
+      child.once('error', () => { clearTimeout(timeout); signal.removeEventListener('abort', abort); reject(new Error('Performance runtime unavailable')); });
+      child.once('close', code => { clearTimeout(timeout); signal.removeEventListener('abort', abort); code === 0 ? resolve() : reject(new Error('Performance extraction failed; use one clear face throughout a short MP4')); });
+      if (signal.aborted) abort();
+    });
+    signal.throwIfAborted();
+    const result = parseGnmPerformance(JSON.parse((await boundedFile(temp, 'performance.json', 256 * 1024)).toString('utf8')));
+    if (result.frames.length > 50 || result.frames.at(-1)!.time > 10) throw new Error('Invalid extracted performance');
+    await store.getProject(projectId);
+    return result;
+  } finally {
+    if (temp) await rm(temp, { recursive: true, force: true });
+    fitting = false;
+  }
 }
 export async function fitCharacter(store: ProjectStore, projectId: string, photo: File, name: string, signal: AbortSignal): Promise<GnmCharacter> {
   if (!gnmAvailable()) throw new Error('Photo fitting is unavailable');

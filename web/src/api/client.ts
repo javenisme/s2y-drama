@@ -522,6 +522,10 @@ export const api = {
   async listGnmCharacters(projectId: string) {
     return request<{ available: boolean; characters: Array<{ id: string; name: string; sha256: string; capturedWeights: number[] }> }>(`/projects/${encodeURIComponent(projectId)}/gnm/characters`);
   },
+  async extractGnmPerformance(projectId: string, file: File) {
+    const form = new FormData(); form.append('file', file); form.append('consent', 'true');
+    return requestJob<{ performance: import('@shared/gnm-head').GnmPerformance }>(`/projects/${encodeURIComponent(projectId)}/gnm/performance`, { method: 'POST', body: form });
+  },
   async fitGnmCharacter(projectId: string, file: File, name: string) {
     const form = new FormData();
     form.append('file', file); form.append('name', name); form.append('consent', 'true');

@@ -42,6 +42,7 @@ export function allowedHostedRoute(method: string, pathname: string): boolean {
   if (/^\/projects\/[a-zA-Z0-9_-]+\/interactive\/[a-zA-Z0-9_-]+\/(?:swap-media|revert-media|fix-timing|render-videos|canvas-link|canvas-sync|validate|simulate|export|prepare-generation)$/.test(p)) return method === 'POST';
   if (p === '/dispike/director' || p === '/dispike/voice/plan') return method === 'POST';
   if (['/skills', '/pricing/go', '/pricing/config', '/models', '/providers', '/settings', '/account/status', '/account/balance', '/materials', '/templates/status', '/analytics/usage', '/assets', '/events'].includes(p)) return method === 'GET' || (p === '/settings' && method === 'PATCH');
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/gnm\/performance$/.test(p)) return method === 'POST';
   if (/^\/projects\/[a-zA-Z0-9_-]+\/gnm\/characters$/.test(p)) return ['GET', 'POST'].includes(method);
   if (/^\/projects\/[a-zA-Z0-9_-]+\/gnm\/characters\/[a-f0-9-]+$/.test(p)) return method === 'DELETE';
   if (/^\/projects\/[a-zA-Z0-9_-]+\/gnm\/characters\/[a-f0-9-]+\/(?:mesh|openxr)$/.test(p)) return method === 'GET';

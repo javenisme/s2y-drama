@@ -1,0 +1,54 @@
+name: GNM native Linux verification
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile.gnm'
+      - 'scripts/*gnm*'
+      - 'server/gnm/**'
+      - 'tests/fixtures/gnm-linux/**'
+      - 'tests/gnm-image-boundary.py'
+      - '.github/workflows/gnm-native.yml'
+permissions:
+  contents: read
+concurrency:
+  group: gnm-native-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm native runner
+        run: |
+          mkdir -p gnm-ci
+          uname -a | tee gnm-ci/runner.txt
+          test "$(uname -m)" = x86_64
+          df -h | tee gnm-ci/disk.txt
+      - name: Build portable worker with staged models
+        run: |
+          set -o pipefail
+          docker build --platform linux/amd64 -f Dockerfile.gnm -t dispike-gnm-check . 2>&1 | tee gnm-ci/build.log
+          docker image inspect dispike-gnm-check --format '{{json .}}' > gnm-ci/image.json
+      - name: Non-root offline real photo and video flow
+        run: |
+          set -o pipefail
+          docker run --rm --network none --cpus=2 --memory=4g --user=1000:1000 --entrypoint /usr/local/bin/node --mount type=bind,source="$PWD/tests/fixtures/gnm-linux",target=/verification,readonly dispike-gnm-check --experimental-strip-types /verification/check.ts 2>&1 | tee gnm-ci/real-flow.log
+      - name: Verify image processing isolation and list exact Python dependencies
+        run: |
+          set -o pipefail
+          docker run --rm --network none --user=1000:1000 --entrypoint /opt/gnm/bin/python --mount type=bind,source="$PWD/tests",target=/verification,readonly dispike-gnm-check /verification/gnm-image-boundary.py 2>&1 | tee gnm-ci/image-boundary.log
+          docker run --rm --network none --entrypoint /opt/gnm/bin/pip dispike-gnm-check freeze > gnm-ci/requirements.txt
+      - name: Audit exact runtime package versions without exemptions
+        run: |
+          python3 -m venv /tmp/gnm-audit
+          /tmp/gnm-audit/bin/pip install --disable-pip-version-check pip-audit
+          sed '/ @ /d' gnm-ci/requirements.txt > gnm-ci/auditable-requirements.txt
+          grep ' @ ' gnm-ci/requirements.txt > gnm-ci/direct-source-packages.txt || true
+          /tmp/gnm-audit/bin/pip-audit --no-deps --disable-pip -r gnm-ci/auditable-requirements.txt -f json -o gnm-ci/audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gnm-native-${{ github.sha }}
+          path: gnm-ci/
+          retention-days: 3

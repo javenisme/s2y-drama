@@ -2459,7 +2459,7 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                   <div className="otv-d3d-field">
                     <label className="otv-d3d-label">
                       <input type="checkbox" checked={photoConsent} onChange={e => setPhotoConsent(e.target.checked)} />
-                      {isZh ? '我有权使用这张照片进行角色拟合' : 'I have permission to use this photo for character fitting'}
+                      {isZh ? '我有权使用上传的照片或视频进行角色拟合与表演提取' : 'I have permission to use the uploaded photo or video for fitting and performance extraction'}
                     </label>
                     <label className="otv-d3d-label">{isZh ? '从照片创建角色（JPEG/PNG，最大 8 MB）' : 'Create character from photo (JPEG/PNG, up to 8 MB)'}
                       <input type="file" accept="image/jpeg,image/png" disabled={!fitAvailable || !photoConsent || fittingPhoto} data-testid="d3d-gnm-photo"
@@ -2510,6 +2510,23 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                         if (source?.capturedWeights) handleUpdateActor(selectedActor.id, { gnmHead: { ...selectedActor.gnmHead!, openxrWeights: source.capturedWeights } });
                       }} />
                   </div>}
+                  {selectedActor.gnmHead?.characterId && <label className="otv-d3d-label">{isZh ? '从单脸视频提取表演（MP4，10 秒/1080p/25 MB，5 帧/秒）' : 'Extract facial performance (MP4, 10s / 1080p / 25 MB, 5 fps)'}
+                    <input type="file" accept="video/mp4" data-testid="d3d-gnm-video" disabled={!fitAvailable || !photoConsent || fittingPhoto} onChange={async e => {
+                      const file = e.target.files?.[0]; e.target.value = '';
+                      if (!file || !project || !photoConsent) return;
+                      const scope = fitScope.current;
+                      const actorId = selectedActor.id;
+                      const characterId = selectedActor.gnmHead!.characterId;
+                      setPhotoConsent(false); setFittingPhoto(true); setFitMessage('');
+                      try {
+                        const result = await api.extractGnmPerformance(project.id, file);
+                        if (scope !== fitScope.current) return;
+                        patchStage({ actors: lastCommittedRef.current.actors.map(a => a.id === actorId && a.gnmHead && a.gnmHead.characterId === characterId ? { ...a, gnmHead: { ...a.gnmHead, performance: result.performance, openxrWeights: result.performance.frames[0].weights } } : a) });
+                        setFitMessage(isZh ? '视频表演已提取。原视频与采样帧已删除；可播放、选帧或导出参数。' : 'Performance extracted. Source video and sampled frames deleted. Play, scrub or export the parameters.');
+                      } catch { if (scope === fitScope.current) setFitMessage(isZh ? '表演提取未完成，请使用全程单脸的短 MP4；没有保存失败结果。' : 'Extraction failed. Use one clear face throughout a short MP4. Failed results are not saved.'); }
+                      finally { if (scope === fitScope.current) setFittingPhoto(false); }
+                    }} />
+                  </label>}
                   {selectedActor.gnmHead?.characterId && <GnmPerformanceControls head={selectedActor.gnmHead} isZh={isZh}
                     onChange={head => handleUpdateActor(selectedActor.id, { gnmHead: head })}
                     onFrame={weights => viewportRef.current?.applyActorPerformance(selectedActor.id, weights)} />}

@@ -8,25 +8,15 @@ import os
 import urllib.request
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageOps
+from gnm_image import load_rgb
 
 if os.environ.get('GNM_OFFLINE') == '1':
     def offline(*args, **kwargs):
         raise RuntimeError('Model cache unavailable; runtime downloads disabled')
     urllib.request.urlopen = offline
 
-Image.MAX_IMAGE_PIXELS = 16_000_000
 source, output = Path(sys.argv[1]), Path(sys.argv[2])
-with source.open('rb') as stream:
-    header = stream.read(16)
-if not (header.startswith(b'\xff\xd8\xff') or header.startswith(b'\x89PNG\r\n\x1a\n')):
-    raise ValueError('Only JPEG/PNG signatures allowed')
-with Image.open(source) as original:
-    if original.format not in ('JPEG', 'PNG') or original.width * original.height > 16_000_000:
-        raise ValueError('Unsupported image')
-    image = ImageOps.exif_transpose(original).convert('RGB')
-    image.thumbnail((1600, 1600))
-    pixels = np.asarray(image)
+pixels = load_rgb(source)
 from gnm.shape import gnm_numpy, semantic_sampler
 from gnm.prediction.models import catalog
 from gnm.prediction.predictors import gmr, landmarks
