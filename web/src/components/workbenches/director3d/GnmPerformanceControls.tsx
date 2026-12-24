@@ -1,7 +1,7 @@
 import { Slider } from 'open-design-ui/slider';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from 'open-design-ui/button';
-import { GNM_OPENXR_NAMES, parseGnmPerformance, type GnmHeadState } from '@shared/gnm-head';
+import { GNM_OPENXR_NAMES, gnmPerformanceWeightsAt, parseGnmPerformance, type GnmHeadState } from '@shared/gnm-head';
 
 export function GnmPerformanceControls({ head, isZh, onChange, onFrame }: {
   head: GnmHeadState; isZh: boolean; onChange: (head: GnmHeadState) => void; onFrame: (weights: number[]) => void;
@@ -11,6 +11,8 @@ export function GnmPerformanceControls({ head, isZh, onChange, onFrame }: {
   const [frame, setFrame] = useState(savedFrame);
   const [error, setError] = useState('');
   const current = useRef(onFrame); current.current = onFrame;
+  const change = useRef(onChange); change.current = onChange;
+  const latestHead = useRef(head); latestHead.current = head;
   useEffect(() => { setPlaying(false); setFrame(savedFrame()); }, [head.characterId]);
   useEffect(() => {
     if (!playing || !head.performance) return;
@@ -21,8 +23,11 @@ export function GnmPerformanceControls({ head, isZh, onChange, onFrame }: {
       const time = (performance.now() - start) / 1000;
       let index = frames.findIndex(f => f.time > time) - 1;
       if (index < 0) index = frames.length - 1;
-      current.current(frames[index].weights); setFrame(index);
-      if (time >= frames[frames.length - 1].time) setPlaying(false);
+      current.current(gnmPerformanceWeightsAt(head.performance!, time)); setFrame(index);
+      if (time >= frames[frames.length - 1].time) {
+        setPlaying(false);
+        change.current({ ...latestHead.current, openxrWeights: [...frames[frames.length - 1].weights] });
+      }
       else raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -44,7 +49,10 @@ export function GnmPerformanceControls({ head, isZh, onChange, onFrame }: {
     </label>
     <p className="otv-d3d-label">{isZh ? '导入已获授权的面部捕捉参数；不从音频推断口型。' : 'Import authorized facial capture parameters. Audio does not drive lip motion.'}</p>
     {head.performance && <>
-      <Button size="xs" onClick={() => setPlaying(v => !v)}>{playing ? (isZh ? '停止预览' : 'Stop preview') : (isZh ? '播放表演' : 'Play performance')}</Button>
+      <Button size="xs" onClick={() => {
+        if (playing) onChange({ ...head, openxrWeights: [...head.performance!.frames[frame].weights] });
+        setPlaying(v => !v);
+      }}>{playing ? (isZh ? '停止预览' : 'Stop preview') : (isZh ? '播放表演' : 'Play performance')}</Button>
       <label className="otv-d3d-label">{isZh ? '表演帧' : 'Performance frame'} {frame + 1}/{head.performance.frames.length}
         <Slider label={isZh ? '表演帧' : 'Performance frame'} min={0} max={Math.max(1, head.performance.frames.length - 1)} step={1} value={frame} onCommit={value => {
           const index = Math.min(value, head.performance!.frames.length - 1); setPlaying(false); setFrame(index);

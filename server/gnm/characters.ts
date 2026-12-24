@@ -108,7 +108,7 @@ export async function extractPerformance(store: ProjectStore, projectId: string,
     });
     signal.throwIfAborted();
     const result = parseGnmPerformance(JSON.parse((await boundedFile(temp, 'performance.json', 256 * 1024)).toString('utf8')));
-    if (result.frames.length > 50 || result.frames.at(-1)!.time > 10) throw new Error('Invalid extracted performance');
+    if (result.frames.length > 10 || result.frames.at(-1)!.time > 5) throw new Error('Invalid extracted performance');
     await store.getProject(projectId);
     return result;
   } finally {

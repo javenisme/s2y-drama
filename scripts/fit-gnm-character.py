@@ -20,15 +20,13 @@ pixels = load_rgb(source)
 from gnm.shape import gnm_numpy, semantic_sampler
 from gnm.prediction.models import catalog
 from gnm.prediction.predictors import gmr, landmarks
-from gnm.prediction.predictors.detectors import iterative_detector
+from gnm_faces import portrait_detector, single_face
 
 version, variant = gnm_numpy.GNMMajorVersion.V4, gnm_numpy.GNMVariant.HEAD
 lm = landmarks.LandmarkModel.from_remote(version=version, variant=variant, preset=catalog.LandmarkModelPreset.EDGE_XXS)
-boxes = iterative_detector.IterativeDetector(model=lm).predict_from_image(pixels)
-if len(boxes) != 1:
-    raise ValueError('Exactly one face required')
+box = single_face(portrait_detector(lm), pixels)
 predictor = gmr.GMRModel.from_remote(version=version, variant=variant, preset=catalog.GMRModelPreset.VIT_LARGE)
-prediction = predictor.predict_from_rois([pixels], [predictor.roi_from_box(boxes[0])])
+prediction = predictor.predict_from_rois([pixels], [predictor.roi_from_box(box)])
 model = gnm_numpy.GNM.from_remote(version=version, variant=variant)
 identity = prediction.identity[0]
 sampler = semantic_sampler.ExpressionSampler()

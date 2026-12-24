@@ -33,11 +33,11 @@ jobs:
       - name: Non-root offline real photo and video flow
         run: |
           set -o pipefail
-          docker run --rm --network none --cpus=2 --memory=4g --user=1000:1000 --entrypoint /usr/local/bin/node --mount type=bind,source="$PWD/tests/fixtures/gnm-linux",target=/verification,readonly dispike-gnm-check --experimental-strip-types /verification/check.ts 2>&1 | tee gnm-ci/real-flow.log
+          docker run --rm --network none --cpus=2 --memory=4g --user=1000:1000 --entrypoint /usr/local/bin/node --mount type=bind,source="$PWD/tests/fixtures/gnm-linux",target=/app/tests/fixtures/gnm-linux,readonly dispike-gnm-check --experimental-strip-types /app/tests/fixtures/gnm-linux/check.ts 2>&1 | tee gnm-ci/real-flow.log
       - name: Verify image processing isolation and list exact Python dependencies
         run: |
           set -o pipefail
-          docker run --rm --network none --user=1000:1000 --entrypoint /opt/gnm/bin/python --mount type=bind,source="$PWD/tests",target=/verification,readonly dispike-gnm-check /verification/gnm-image-boundary.py 2>&1 | tee gnm-ci/image-boundary.log
+          docker run --rm --network none --user=1000:1000 -e GNM_FACE_TESTS=1 --entrypoint /opt/gnm/bin/python --mount type=bind,source="$PWD/tests",target=/app/tests,readonly dispike-gnm-check /app/tests/gnm-image-boundary.py 2>&1 | tee gnm-ci/image-boundary.log
           docker run --rm --network none --entrypoint /opt/gnm/bin/pip dispike-gnm-check freeze > gnm-ci/requirements.txt
       - name: Audit exact runtime package versions without exemptions
         run: |

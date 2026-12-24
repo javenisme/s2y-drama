@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { createHostedApp } from '/app/server/dispike/hosted.ts';
+import { createHostedApp } from '../../../server/dispike/hosted.ts';
 
 const began = process.hrtime.bigint();
 const origin = 'http://127.0.0.1:18765';
@@ -25,7 +25,7 @@ try {
   const created = await host.app.request('/api/projects', { method: 'POST', headers, body: JSON.stringify({ name: 'Linux offline GNM check' }) });
   const { project } = await created.json(); assert.ok(project?.id);
   stage = 'fit';
-  const form = new FormData(); form.append('file', new File([await readFile('/verification/portrait.jpg')], 'portrait.jpg', { type: 'image/jpeg' })); form.append('name', 'Synthetic character'); form.append('consent', 'true');
+  const form = new FormData(); form.append('file', new File([await readFile(new URL('./portrait.jpg', import.meta.url))], 'portrait.jpg', { type: 'image/jpeg' })); form.append('name', 'Synthetic character'); form.append('consent', 'true');
   const response = await host.app.request(`/api/projects/${project.id}/gnm/characters?wait=1`, { method: 'POST', headers: { Cookie: own, Origin: origin }, body: form });
   const body = await response.json();
   assert.equal(response.status, 201, JSON.stringify(body));
@@ -33,10 +33,10 @@ try {
   assert.equal(character.sourceDeleted, true);
   stage = 'extract-video';
   const videoForm = new FormData();
-  videoForm.append('file', new File([await readFile('/verification/performance.mp4')], 'performance.mp4', { type: 'video/mp4' })); videoForm.append('consent', 'true');
+  videoForm.append('file', new File([await readFile(new URL('./performance.mp4', import.meta.url))], 'performance.mp4', { type: 'video/mp4' })); videoForm.append('consent', 'true');
   const motionResponse = await host.app.request(`/api/projects/${project.id}/gnm/performance?wait=1`, { method: 'POST', headers: { Cookie: own, Origin: origin }, body: videoForm });
   const motionBody = await motionResponse.json(); assert.equal(motionResponse.status, 201, JSON.stringify(motionBody));
-  const clip = motionBody.performance; assert.equal(clip.frames.length, 50);
+  const clip = motionBody.performance; assert.equal(clip.frames.length, 10);
   assert.ok(clip.frames.every((f: {weights: number[]}) => f.weights.length === 68 && f.weights.every(n => Number.isFinite(n) && n >= 0 && n <= 1)));
   assert.ok(clip.frames.some((f: {weights: number[]}) => JSON.stringify(f.weights) !== JSON.stringify(clip.frames[0].weights)));
   stage = 'read-assets';

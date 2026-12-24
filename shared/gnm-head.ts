@@ -55,6 +55,16 @@ export function decodeGnmOpenXR(buffer: ArrayBuffer): Float32Array[] {
   return GNM_OPENXR_NAMES.map((_, i) => new Float32Array(buffer, i * coordinates * 4, coordinates));
 }
 export interface GnmPerformance { version: 1; frames: Array<{ time: number; weights: number[] }> }
+/** Visual interpolation between actual captured samples; never creates source frames. */
+export function gnmPerformanceWeightsAt(clip: GnmPerformance, time: number): number[] {
+  const frames = clip.frames;
+  const next = frames.findIndex(f => f.time > time);
+  if (next === 0) return [...frames[0].weights];
+  if (next < 0) return [...frames[frames.length - 1].weights];
+  const a = frames[next - 1], b = frames[next];
+  const fraction = Math.max(0, Math.min(1, (time - a.time) / (b.time - a.time)));
+  return a.weights.map((weight, i) => weight + (b.weights[i] - weight) * fraction);
+}
 export function parseGnmPerformance(value: unknown): GnmPerformance {
   if (!value || typeof value !== 'object') throw new Error('Invalid performance');
   const v = value as Record<string, unknown>;

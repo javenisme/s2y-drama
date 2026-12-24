@@ -1,5 +1,6 @@
 """Run with the same Python environment as GNM. No vulnerable operations executed."""
 import importlib
+import os
 import io
 from pathlib import Path
 import sys
@@ -33,5 +34,22 @@ class Boundary(unittest.TestCase):
                 self.assertEqual(array.shape, (16, 12, 3))
                 self.assertEqual(str(array.dtype), 'uint8')
         self.test_vulnerable_modules_cannot_load()
+
+@unittest.skipUnless(os.environ.get('GNM_FACE_TESTS') == '1', 'real landmark model requested explicitly')
+class FaceGate(unittest.TestCase):
+    def test_actual_synthetic_one_blank_and_two_faces(self):
+        import numpy as np
+        from gnm_faces import portrait_detector, single_face
+        from gnm.shape import gnm_numpy
+        from gnm.prediction.models import catalog
+        from gnm.prediction.predictors import landmarks
+        fixture = Path('/app/tests/fixtures/gnm-linux/portrait.jpg')
+        if not fixture.exists(): fixture = Path(__file__).parent / 'fixtures/gnm-linux/portrait.jpg'
+        image = load_rgb(fixture)
+        model = landmarks.LandmarkModel.from_remote(version=gnm_numpy.GNMMajorVersion.V4, variant=gnm_numpy.GNMVariant.HEAD, preset=catalog.LandmarkModelPreset.EDGE_XXS)
+        detector = portrait_detector(model)
+        self.assertIsNotNone(single_face(detector, image))
+        for pixels in (np.zeros_like(image), np.concatenate([image, image], axis=1)):
+            with self.assertRaises(ValueError): single_face(detector, pixels)
 
 if __name__ == '__main__': unittest.main()

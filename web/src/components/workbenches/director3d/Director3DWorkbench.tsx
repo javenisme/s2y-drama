@@ -320,7 +320,7 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
   const [photoConsent, setPhotoConsent] = useState(false);
   useEffect(() => {
     let active = true;
-    setCharacters([]); setFitAvailable(false); setFittingPhoto(false); setFitMessage('');
+    setCharacters([]); setFitAvailable(false); setFittingPhoto(false); setFitMessage(''); setPhotoConsent(false);
     if (project) void api.listGnmCharacters(project.id).then(result => {
       if (active) { setCharacters(result.characters); setFitAvailable(result.available); }
     }).catch(() => {});
@@ -2480,7 +2480,7 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                           finally { if (scope === fitScope.current) setFittingPhoto(false); }
                         }} />
                     </label>
-                    <p className="otv-d3d-label" role="status">{fittingPhoto ? (isZh ? '正在拟合，可在任务栏取消；请勿重复提交。' : 'Fitting; cancel in Jobs. Avoid duplicate submissions.') : fitMessage || (!fitAvailable ? (isZh ? '照片拟合尚未在此环境启用。' : 'Photo fitting is not enabled here.') : (isZh ? '只拟合头部形状，不重建发型、服饰或照片纹理。原图处理后删除。' : 'Fits head shape, without hair, clothes or photo texture. Source deleted after processing.'))}</p>
+                    <p className="otv-d3d-label" role="status">{fittingPhoto ? (fitMessage || (isZh ? '正在拟合，可在任务栏取消；请勿重复提交。' : 'Fitting; cancel in Jobs. Avoid duplicate submissions.')) : fitMessage || (!fitAvailable ? (isZh ? '照片拟合尚未在此环境启用。' : 'Photo fitting is not enabled here.') : (isZh ? '只拟合头部形状，不重建发型、服饰或照片纹理。原图处理后删除。' : 'Fits head shape, without hair, clothes or photo texture. Source deleted after processing.'))}</p>
                     {selectedActor.gnmHead?.characterId && <Button size="xs" onClick={async () => {
                       if (!project) return;
                       const id = selectedActor.gnmHead!.characterId!;
@@ -2510,24 +2510,27 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                         if (source?.capturedWeights) handleUpdateActor(selectedActor.id, { gnmHead: { ...selectedActor.gnmHead!, openxrWeights: source.capturedWeights } });
                       }} />
                   </div>}
-                  {selectedActor.gnmHead?.characterId && <label className="otv-d3d-label">{isZh ? '从单脸视频提取表演（MP4，10 秒/1080p/25 MB，5 帧/秒）' : 'Extract facial performance (MP4, 10s / 1080p / 25 MB, 5 fps)'}
+                  {selectedActor.gnmHead?.characterId && <label className="otv-d3d-label">{isZh ? '从单脸视频提取表演（MP4，5 秒/1080p/25 MB，2 帧/秒）' : 'Extract facial performance (MP4, 5s / 1080p / 25 MB, 2 fps)'}
                     <input type="file" accept="video/mp4" data-testid="d3d-gnm-video" disabled={!fitAvailable || !photoConsent || fittingPhoto} onChange={async e => {
                       const file = e.target.files?.[0]; e.target.value = '';
                       if (!file || !project || !photoConsent) return;
                       const scope = fitScope.current;
                       const actorId = selectedActor.id;
                       const characterId = selectedActor.gnmHead!.characterId;
-                      setPhotoConsent(false); setFittingPhoto(true); setFitMessage('');
+                      setPhotoConsent(false); setFittingPhoto(true); setFitMessage(isZh ? '正在提取视频表演，可在任务栏取消。' : 'Extracting facial performance; cancel in Jobs.');
                       try {
                         const result = await api.extractGnmPerformance(project.id, file);
                         if (scope !== fitScope.current) return;
+                        if (!lastCommittedRef.current.actors.some(a => a.id === actorId && a.gnmHead?.characterId === characterId)) {
+                          setFitMessage(isZh ? '目标角色已更改，提取结果未应用。' : 'The target character changed; the extracted performance was not applied.'); return;
+                        }
                         patchStage({ actors: lastCommittedRef.current.actors.map(a => a.id === actorId && a.gnmHead && a.gnmHead.characterId === characterId ? { ...a, gnmHead: { ...a.gnmHead, performance: result.performance, openxrWeights: result.performance.frames[0].weights } } : a) });
                         setFitMessage(isZh ? '视频表演已提取。原视频与采样帧已删除；可播放、选帧或导出参数。' : 'Performance extracted. Source video and sampled frames deleted. Play, scrub or export the parameters.');
                       } catch { if (scope === fitScope.current) setFitMessage(isZh ? '表演提取未完成，请使用全程单脸的短 MP4；没有保存失败结果。' : 'Extraction failed. Use one clear face throughout a short MP4. Failed results are not saved.'); }
                       finally { if (scope === fitScope.current) setFittingPhoto(false); }
                     }} />
                   </label>}
-                  {selectedActor.gnmHead?.characterId && <GnmPerformanceControls head={selectedActor.gnmHead} isZh={isZh}
+                  {selectedActor.gnmHead?.characterId && <GnmPerformanceControls key={selectedActor.id} head={selectedActor.gnmHead} isZh={isZh}
                     onChange={head => handleUpdateActor(selectedActor.id, { gnmHead: head })}
                     onFrame={weights => viewportRef.current?.applyActorPerformance(selectedActor.id, weights)} />}
                   {normalizeGnmHead(selectedActor.gnmHead) && <>
