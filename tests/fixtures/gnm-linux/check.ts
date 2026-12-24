@@ -12,7 +12,7 @@ const host = createHostedApp({ root: '/data/verification', origin,
 let stage = 'sign-in';
 const metrics = async () => {
   const text = async (file: string) => readFile(file, 'utf8').catch(() => null);
-  return { elapsedSeconds: Number(process.hrtime.bigint() - began) / 1e9, memoryPeakBytes: Number(await text('/sys/fs/cgroup/memory.peak')) || null, memoryLimitBytes: Number(await text('/sys/fs/cgroup/memory.max')) || null, cpu: await text('/sys/fs/cgroup/cpu.stat'), platform: process.platform, arch: process.arch, uid: process.getuid?.(), offline: process.env.GNM_OFFLINE === '1', providerCalls };
+  return { elapsedSeconds: Number(process.hrtime.bigint() - began) / 1e9, memoryPeakBytes: Number(await text('/sys/fs/cgroup/memory.peak')) || null, memoryLimitBytes: Number(await text('/sys/fs/cgroup/memory.max')) || null, memoryEvents: await text('/sys/fs/cgroup/memory.events'), memoryStat: await text('/sys/fs/cgroup/memory.stat'), cpu: await text('/sys/fs/cgroup/cpu.stat'), platform: process.platform, arch: process.arch, uid: process.getuid?.(), offline: process.env.GNM_OFFLINE === '1', providerCalls };
 };
 try {
   const sign = async (credential: string) => {

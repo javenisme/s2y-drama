@@ -33,7 +33,7 @@ jobs:
       - name: Non-root offline real photo and video flow
         run: |
           set -o pipefail
-          docker run --rm --network none --cpus=2 --memory=4g --user=1000:1000 --entrypoint /usr/local/bin/node --mount type=bind,source="$PWD/tests/fixtures/gnm-linux",target=/app/tests/fixtures/gnm-linux,readonly dispike-gnm-check --experimental-strip-types /app/tests/fixtures/gnm-linux/check.ts 2>&1 | tee gnm-ci/real-flow.log
+          docker run --rm --network none --cpus=2 --memory=4g --user=1000:1000 --entrypoint /opt/gnm/bin/python --mount type=bind,source="$PWD/tests/fixtures/gnm-linux",target=/app/tests/fixtures/gnm-linux,readonly dispike-gnm-check /app/tests/fixtures/gnm-linux/measure.py 2>&1 | tee gnm-ci/real-flow.log
       - name: Verify image processing isolation and list exact Python dependencies
         run: |
           set -o pipefail
