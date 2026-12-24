@@ -30,6 +30,10 @@ jobs:
           set -o pipefail
           docker build --platform linux/amd64 -f Dockerfile.gnm -t dispike-gnm-check . 2>&1 | tee gnm-ci/build.log
           docker image inspect dispike-gnm-check --format '{{json .}}' > gnm-ci/image.json
+      - name: Verify exact upstream Pillow fix and compiled regression
+        run: |
+          set -o pipefail
+          docker run --rm --network none --user=1000:1000 --entrypoint /opt/gnm/bin/python dispike-gnm-check scripts/verify-gnm-pillow.py 2>&1 | tee gnm-ci/pillow-fix.json
       - name: Non-root offline real photo and video flow
         run: |
           set -o pipefail
@@ -38,14 +42,19 @@ jobs:
         run: |
           set -o pipefail
           docker run --rm --network none --user=1000:1000 -e GNM_FACE_TESTS=1 --entrypoint /opt/gnm/bin/python --mount type=bind,source="$PWD/tests",target=/app/tests,readonly dispike-gnm-check /app/tests/gnm-image-boundary.py 2>&1 | tee gnm-ci/image-boundary.log
-          docker run --rm --network none --entrypoint /opt/gnm/bin/pip dispike-gnm-check freeze > gnm-ci/requirements.txt
+          docker run --rm --network none --entrypoint /opt/gnm/bin/python dispike-gnm-check scripts/gnm-installed-packages.py > gnm-ci/requirements.txt
+          docker run --rm --network none --entrypoint /opt/gnm/bin/python dispike-gnm-check scripts/gnm-installed-packages.py --json > gnm-ci/installed-packages.json
       - name: Audit exact runtime package versions without exemptions
         run: |
           python3 -m venv /tmp/gnm-audit
-          /tmp/gnm-audit/bin/pip install --disable-pip-version-check pip-audit
-          sed '/ @ /d' gnm-ci/requirements.txt > gnm-ci/auditable-requirements.txt
-          grep ' @ ' gnm-ci/requirements.txt > gnm-ci/direct-source-packages.txt || true
-          /tmp/gnm-audit/bin/pip-audit --no-deps --disable-pip -r gnm-ci/auditable-requirements.txt -f json -o gnm-ci/audit.json
+          /tmp/gnm-audit/bin/pip install --disable-pip-version-check pip-audit==2.10.1
+          # Positive control: the same feed must still detect the original release.
+          printf 'pillow==13.0.0\n' > gnm-ci/pillow-vulnerable-control.txt
+          if /tmp/gnm-audit/bin/pip-audit --strict --no-deps --disable-pip -s osv -r gnm-ci/pillow-vulnerable-control.txt -f json -o gnm-ci/pillow-vulnerable-control.json; then
+            echo 'Expected vulnerable baseline was not detected'; exit 1
+          fi
+          python3 -c 'import json; d=json.load(open("gnm-ci/pillow-vulnerable-control.json")); assert any(v["id"]=="GHSA-rr9w-vmjp-9cg9" or "CVE-2026-137940" in v.get("aliases",[]) for p in d["dependencies"] for v in p.get("vulns",[]))'
+          /tmp/gnm-audit/bin/pip-audit --strict --no-deps --disable-pip -s osv -r gnm-ci/requirements.txt -f json -o gnm-ci/audit.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

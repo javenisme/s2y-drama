@@ -10,9 +10,23 @@ const host = createHostedApp({ root: '/data/verification', origin,
   fetcher: async () => { providerCalls++; throw new Error('No provider requests permitted'); },
 });
 let stage = 'sign-in';
+const sampledMemory = { intervalMs: 200, maxAnonBytes: 0, maxFileBytes: 0, maxCurrentBytes: 0 };
+let sampling = false;
+const sampleMemory = async () => {
+  if (sampling) return;
+  sampling = true;
+  try {
+    const stat = Object.fromEntries((await readFile('/sys/fs/cgroup/memory.stat', 'utf8')).trim().split('\n').map(line => { const [key, value] = line.split(/\s+/); return [key, Number(value)]; }));
+    sampledMemory.maxAnonBytes = Math.max(sampledMemory.maxAnonBytes, stat.anon ?? 0);
+    sampledMemory.maxFileBytes = Math.max(sampledMemory.maxFileBytes, stat.file ?? 0);
+    sampledMemory.maxCurrentBytes = Math.max(sampledMemory.maxCurrentBytes, Number(await readFile('/sys/fs/cgroup/memory.current', 'utf8')));
+  } finally { sampling = false; }
+};
+// Resource instrumentation during real work, not a CI completion polling loop.
+const samplingTimer = setInterval(() => { void sampleMemory().catch(() => {}); }, 200); samplingTimer.unref();
 const metrics = async () => {
   const text = async (file: string) => readFile(file, 'utf8').catch(() => null);
-  return { elapsedSeconds: Number(process.hrtime.bigint() - began) / 1e9, memoryPeakBytes: Number(await text('/sys/fs/cgroup/memory.peak')) || null, memoryLimitBytes: Number(await text('/sys/fs/cgroup/memory.max')) || null, memoryEvents: await text('/sys/fs/cgroup/memory.events'), memoryStat: await text('/sys/fs/cgroup/memory.stat'), cpu: await text('/sys/fs/cgroup/cpu.stat'), platform: process.platform, arch: process.arch, uid: process.getuid?.(), offline: process.env.GNM_OFFLINE === '1', providerCalls };
+  return { elapsedSeconds: Number(process.hrtime.bigint() - began) / 1e9, memoryPeakBytes: Number(await text('/sys/fs/cgroup/memory.peak')) || null, memoryLimitBytes: Number(await text('/sys/fs/cgroup/memory.max')) || null, memoryEvents: await text('/sys/fs/cgroup/memory.events'), memoryStat: await text('/sys/fs/cgroup/memory.stat'), cpu: await text('/sys/fs/cgroup/cpu.stat'), sampledMemory: { ...sampledMemory }, platform: process.platform, arch: process.arch, uid: process.getuid?.(), offline: process.env.GNM_OFFLINE === '1', providerCalls };
 };
 try {
   const sign = async (credential: string) => {
@@ -20,6 +34,7 @@ try {
     assert.equal(response.status, 200);
     return response.headers.get('set-cookie')!.split(';')[0];
   };
+  for (let iteration = 1; iteration <= 3; iteration++) {
   const own = await sign('own');
   const headers = { Cookie: own, Origin: origin, 'Content-Type': 'application/json' };
   const created = await host.app.request('/api/projects', { method: 'POST', headers, body: JSON.stringify({ name: 'Linux offline GNM check' }) });
@@ -52,8 +67,12 @@ try {
   assert.equal((await host.app.request(`/api/projects/${project.id}/gnm/characters/${character.id}`, { method: 'DELETE', headers })).status, 200);
   assert.equal((await host.app.request(`/api/projects/${project.id}/gnm/characters/${character.id}/mesh`, { headers })).status, 404);
   assert.equal(providerCalls, 0);
-  console.log(JSON.stringify({ ok: true, meshBytes, performanceBytes, extractedFrames: clip.frames.length, sourceCopiesRemaining: dirs.length, ...await metrics() }));
+  await sampleMemory();
+  const events = await readFile('/sys/fs/cgroup/memory.events', 'utf8');
+  assert.match(events, /^oom 0$/m); assert.match(events, /^oom_kill 0$/m);
+  console.log(JSON.stringify({ ok: true, iteration, meshBytes, performanceBytes, extractedFrames: clip.frames.length, sourceCopiesRemaining: dirs.length, ...await metrics() }));
+  }
 } catch (error) {
   console.log(JSON.stringify({ ok: false, stage, error: error instanceof Error ? error.message : String(error), ...await metrics() }));
   process.exitCode = 1;
-} finally { await host.close(); }
+} finally { clearInterval(samplingTimer); await host.close(); }
