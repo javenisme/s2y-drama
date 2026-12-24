@@ -515,6 +515,22 @@ export const api = {
     return unwrap<AssetItem[]>(data, 'assets');
   },
 
+  async handoffGnmScreenshot(projectId: string, file: File) {
+    const form = new FormData(); form.append('file', file);
+    return request<{ token: string }>(`/projects/${encodeURIComponent(projectId)}/gnm/handoff`, { method: 'POST', body: form });
+  },
+  async listGnmCharacters(projectId: string) {
+    return request<{ available: boolean; characters: Array<{ id: string; name: string; sha256: string; capturedWeights: number[] }> }>(`/projects/${encodeURIComponent(projectId)}/gnm/characters`);
+  },
+  async fitGnmCharacter(projectId: string, file: File, name: string) {
+    const form = new FormData();
+    form.append('file', file); form.append('name', name); form.append('consent', 'true');
+    return requestJob<{ character: { id: string; name: string; sha256: string; capturedWeights: number[] } }>(`/projects/${encodeURIComponent(projectId)}/gnm/characters`, { method: 'POST', body: form });
+  },
+  async deleteGnmCharacter(projectId: string, characterId: string) {
+    return request(`/projects/${encodeURIComponent(projectId)}/gnm/characters/${encodeURIComponent(characterId)}`, { method: 'DELETE' });
+  },
+
   async uploadAsset(
     projectId: string,
     file: File,

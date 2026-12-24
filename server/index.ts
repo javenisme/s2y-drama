@@ -1,3 +1,4 @@
+import { gnmAvailable, fitCharacter, listCharacters, characterMesh, characterOpenXR, deleteCharacter } from './gnm/characters.ts';
 import { cleanupLocalIntegrations } from './mcp/cleanup.ts';
 import { ChildProcessRegistry } from './child-processes.ts';
 import { ArchiveTooLarge, receiveArchive } from './projects/archive-upload.ts';
@@ -2602,6 +2603,34 @@ export async function createServer(
     agentRuntime.invalidateAccountTurns();
     const account = await providers.setActiveOpenDesignWorkspace(workspaceId);
     return c.json({ account });
+  });
+
+  api.get('/projects/:id/gnm/characters', async c => c.json({ available: gnmAvailable(), characters: await listCharacters(store, c.req.param('id')) }));
+  api.get('/projects/:id/gnm/characters/:characterId/mesh', async c => {
+    try {
+      const bytes = await characterMesh(store, c.req.param('id'), c.req.param('characterId'));
+      return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, no-store' });
+    } catch { return c.notFound(); }
+  });
+  api.get('/projects/:id/gnm/characters/:characterId/openxr', async c => {
+    try {
+      const bytes = await characterOpenXR(store, c.req.param('id'), c.req.param('characterId'));
+      return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, no-store' });
+    } catch { return c.notFound(); }
+  });
+  api.delete('/projects/:id/gnm/characters/:characterId', async c => {
+    try { await deleteCharacter(store, c.req.param('id'), c.req.param('characterId')); return c.json({ deleted: true }); }
+    catch { return c.notFound(); }
+  });
+  api.post('/projects/:id/gnm/characters', bodyLimit({ maxSize: 8 * 1024 * 1024 + 65536, onError: c => c.json({ error: '照片不能超过 8 MB。' }, 413) }), async c => {
+    if (!gnmAvailable()) return c.json({ error: '照片拟合暂不可用。' }, 503);
+    const body = await c.req.parseBody();
+    if (!(body.file instanceof File) || body.consent !== 'true') return c.json({ error: '请确认你有权使用照片，并上传 JPEG 或 PNG。' }, 400);
+    const file = body.file;
+    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 8 * 1024 * 1024 || file.size < 32) return c.json({ error: '请上传不超过 8 MB 的 JPEG 或 PNG。' }, 400);
+    const projectId = c.req.param('id');
+    await store.getProject(projectId);
+    return jobs.run(c, { kind: 'gnm-fit', projectId, cancellable: true, message: '正在拟合角色头部' }, async ({ signal }) => ({ character: await fitCharacter(store, projectId, file, typeof body.name === 'string' ? body.name : '', signal) }), 201);
   });
 
   // ==================== SCULTA 3D ENGINE ====================

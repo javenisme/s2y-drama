@@ -611,7 +611,7 @@ export function createArticulatedMannequin(
 
   const rig: MannequinRig = {
     gnmHead,
-    gnmPreset: actor.gnmHead?.preset,
+    gnmPreset: actor.gnmHead?.characterId ?? actor.gnmHead?.preset,
     root,
     bodyScaleGroup,
     selectionRing,

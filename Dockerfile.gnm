@@ -1,0 +1,39 @@
+# Optional CPU photo-fitting image. Deploy only after Linux resource validation.
+# The standard Dockerfile and already-live preset-only edition remain available.
+FROM node:22-bookworm-slim AS web-build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY . .
+ENV VITE_DISPIKE_HOSTED=1
+RUN npm run build && npm prune --omit=dev --ignore-scripts
+
+FROM python:3.12-slim-bookworm AS gnm-build
+RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN python -m venv /opt/gnm && /opt/gnm/bin/pip install --no-cache-dir 'google-gnm[predict] @ git+https://github.com/google/GNM.git@69a73d4e70c0daacdb2af9e71cc8e52260868781'
+ENV GNM_CACHE_DIR=/opt/gnm-cache OMP_NUM_THREADS=2 TF_NUM_INTRAOP_THREADS=2 TF_NUM_INTEROP_THREADS=2
+COPY scripts/warm-gnm.py /tmp/warm-gnm.py
+RUN /opt/gnm/bin/python /tmp/warm-gnm.py && /opt/gnm/bin/pip freeze > /opt/gnm/installed-requirements.txt
+
+FROM python:3.12-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg yt-dlp ca-certificates tini gosu libgl1 libglib2.0-0 libgomp1 && rm -rf /var/lib/apt/lists/* && groupadd -g 1000 node && useradd -m -u 1000 -g node node
+COPY --from=web-build /usr/local/bin/node /usr/local/bin/node
+COPY --from=gnm-build /opt/gnm /opt/gnm
+COPY --from=gnm-build /opt/gnm-cache /opt/gnm-cache
+WORKDIR /app
+COPY --from=web-build /app/package.json ./package.json
+COPY --from=web-build /app/node_modules ./node_modules
+COPY --from=web-build /app/scripts ./scripts
+COPY --from=web-build /app/server ./server
+COPY --from=web-build /app/shared ./shared
+COPY --from=web-build /app/mcp ./mcp
+COPY --from=web-build /app/skills ./skills
+COPY --from=web-build /app/templates ./templates
+COPY --from=web-build /app/web/dist ./web/dist
+COPY LICENSE NOTICE ./
+ENV NODE_ENV=production OPENTV_TELEMETRY=0 DO_NOT_TRACK=1 OPENTV_PRISM_ENV=off DRAMA_DATA_DIR=/data PORT=8080 GNM_PYTHON=/opt/gnm/bin/python GNM_CACHE_DIR=/opt/gnm-cache GNM_OFFLINE=1
+RUN mkdir -p /data && chown -R node:node /app /data
+COPY scripts/drama-entrypoint.sh /usr/local/bin/drama-entrypoint
+RUN chmod 755 /usr/local/bin/drama-entrypoint
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/drama-entrypoint"]
+CMD ["node", "--experimental-strip-types", "server/dispike/hosted.ts"]
