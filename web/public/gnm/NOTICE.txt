@@ -1,0 +1,9 @@
+GNM Head preview meshes
+Copyright 2026 Google LLC
+Licensed under Apache License 2.0; see LICENSE.txt in this directory.
+Source: https://github.com/google/GNM
+Source commit: 69a73d4e70c0daacdb2af9e71cc8e52260868781
+
+Dispike modifications: deterministic mesh palette, baked expression poses,
++X-facing coordinates and neck-relative origin. Appearance is a neutral preview
+material, not a reconstruction of a real person. Metadata: manifest.json.

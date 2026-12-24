@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { useAppStore } from '@/store/useAppStore';
 import type { Stage3DActor } from '@shared/types';
+import { createGnmHead, useGnmHeads } from '../workbenches/director3d/gnmHead';
 
 export type GlbLightingPreset = 'studio' | 'cyber' | 'golden';
 export type GlbCameraPreset =
@@ -280,6 +281,14 @@ function createActorMannequin(actor: Stage3DActor): THREE.Group {
   nose.position.set(0.175 * s, 1.54 * s, 0);
   group.add(nose);
 
+  const gnmHead = createGnmHead(actor.gnmHead);
+  if (gnmHead) {
+    for (const part of [head, visor, nose]) part.visible = false;
+    gnmHead.scale.setScalar(s);
+    gnmHead.position.y = 1.40 * s;
+    group.add(gnmHead);
+  }
+
   const [ax, ay, az] = actor.position;
   group.position.set(ax, ay, az);
   group.rotation.y = actor.rotationY ?? 0;
@@ -301,6 +310,9 @@ export const GlbViewport: React.FC<GlbViewportProps> = ({
   autoFrameOnLoad = true,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const gnm = useGnmHeads(actors);
+  const gnmReadyRef = useRef(gnm.ready);
+  gnmReadyRef.current = gnm.ready;
   const onLoadStatsRef = useRef(onLoadStats);
   onLoadStatsRef.current = onLoadStats;
   const autoFrameOnLoadRef = useRef(autoFrameOnLoad);
@@ -605,6 +617,7 @@ export const GlbViewport: React.FC<GlbViewportProps> = ({
         playTransition: (from, to, durationMs) =>
           engine.playTransition(from, to, durationMs),
         recordTransition: async (from, to, durationMs = 2800) => {
+          if (!gnmReadyRef.current) return null;
           const canvas = engine.renderer.domElement;
           if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
             return null;
@@ -664,6 +677,7 @@ export const GlbViewport: React.FC<GlbViewportProps> = ({
     // Expose crisp PNG snapshot capture
     if (onCaptureRef) {
       onCaptureRef.current = async () => {
+        if (!gnmReadyRef.current) return null;
         if (!engineRef.current) return null;
         engine.controls.update();
         engine.renderer.render(engine.scene, engine.camera);
@@ -801,14 +815,14 @@ export const GlbViewport: React.FC<GlbViewportProps> = ({
       disposeObject3D(child);
     }
 
-    if (actors && actors.length > 0) {
+    if (gnm.ready && actors && actors.length > 0) {
       for (const actor of actors) {
         engine.actorsGroup.add(createActorMannequin(actor));
       }
     }
 
     engine.renderer.render(engine.scene, engine.camera);
-  }, [actors]);
+  }, [actors, gnm.ready]);
 
   // Load GLB when URL changes
   useEffect(() => {
@@ -961,6 +975,9 @@ export const GlbViewport: React.FC<GlbViewportProps> = ({
         </div>
       )}
 
+      {!gnm.ready && <div role="status">{gnm.error
+        ? (isZh ? '角色头部加载失败，请在导演台重试。' : 'Head failed to load. Retry in the director desk.')
+        : (isZh ? '正在加载角色头部…' : 'Loading character head…')}</div>}
       {loading && (
         <div
           style={{

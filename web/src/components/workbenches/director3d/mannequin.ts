@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Stage3DActor, Stage3DPoseJoints, Stage3DPosePreset } from '@shared/types';
+import { createGnmHead, updateGnmExpression } from './gnmHead';
 
 export interface PosePresetSpec {
   id: Stage3DPosePreset;
@@ -160,6 +161,8 @@ export const POSE_ORDER: Stage3DPosePreset[] = [
 ];
 
 export interface MannequinRig {
+  gnmHead?: THREE.Mesh;
+  gnmPreset?: string;
   root: THREE.Group;
   bodyScaleGroup: THREE.Group;
   selectionRing: THREE.Mesh;
@@ -484,6 +487,12 @@ export function createArticulatedMannequin(
   noseMesh.position.set(0.148, 0.17, 0);
   headPivot.add(noseMesh);
 
+  const gnmHead = createGnmHead(actor.gnmHead);
+  if (gnmHead) {
+    for (const part of [neckMesh, headMesh, visorMesh, noseMesh]) part.visible = false;
+    headPivot.add(gnmHead);
+  }
+
   // Arm builder (side = -1 for left / -Z, +1 for right / +Z)
   const buildArm = (side: -1 | 1) => {
     const shoulderPivot = new THREE.Group();
@@ -601,6 +610,8 @@ export function createArticulatedMannequin(
   tagEntity(root, actor.id);
 
   const rig: MannequinRig = {
+    gnmHead,
+    gnmPreset: actor.gnmHead?.preset,
     root,
     bodyScaleGroup,
     selectionRing,
@@ -638,6 +649,7 @@ export function updateMannequinTransform(
   actor: Stage3DActor,
   options?: { selected?: boolean; showLabel?: boolean },
 ): void {
+  updateGnmExpression(rig.gnmHead, actor.gnmHead);
   const heightRatio = Math.max(0.5, Math.min(1.6, (actor.height ?? 1.72) / 1.72));
   const uniform = Math.max(0.4, Math.min(2.5, actor.uniformScale ?? 1));
   const [sx, sy, sz] = actor.scale ?? [1, 1, 1];
