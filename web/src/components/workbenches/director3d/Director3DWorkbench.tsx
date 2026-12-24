@@ -71,6 +71,8 @@ import {
   type DirectorViewMode,
 } from './Director3DViewport';
 import { POSE_ORDER, POSE_PRESETS } from './mannequin';
+import { GNM_HEAD_PRESETS, GNM_EXPRESSIONS, normalizeGnmHead, type GnmHeadState } from '@shared/gnm-head';
+import { useGnmHeads } from './gnmHead';
 import {
   ACTOR_SWATCH_COLORS,
   ASPECT_RATIO_OPTIONS,
@@ -307,6 +309,7 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
   );
 
   // Local UI state
+  const gnm = useGnmHeads(stage.actors);
   const [leftOpen, setLeftOpen] = useState(true);
   const [leftTab, setLeftTab] = useState<LeftRailTab>('scene');
   const [viewMode, setViewMode] = useState<DirectorViewMode>('director');
@@ -2227,7 +2230,7 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
 
         {/* Center 3D Viewport + Floating Controls */}
         <main className="otv-d3d-center">
-          <Director3DViewport
+          {gnm.ready ? <Director3DViewport
             ref={viewportRef}
             scultaUrl={scultaUrl}
             backdropUrl={backdropUrl}
@@ -2250,7 +2253,12 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
             onUpdateCameraPose={handleUpdateCameraPose}
             onLoadStats={setMeshStats}
             isZh={isZh}
-          />
+          /> : <div role="status" className="otv-d3d-field" data-testid="d3d-gnm-status">
+            {gnm.error
+              ? (isZh ? '角色头部加载失败，请重试或切回站位人偶。' : 'Head could not load. Retry or switch to a mannequin.')
+              : (isZh ? '正在加载角色头部…' : 'Loading character head…')}
+            {gnm.error && <Button onClick={gnm.retry}>{isZh ? '重试' : 'Retry'}</Button>}
+          </div>}
 
           {/* Bottom Floating Controls */}
           <div className="otv-d3d-bottom-dock">
@@ -2396,6 +2404,60 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                 </TabsList>
 
                 <TabsPanel value="props" className="otv-d3d-tab-panel">
+                  <div className="otv-d3d-field">
+                    <label className="otv-d3d-label">{isZh ? '角色头部 · 预览' : 'Character head · Preview'}</label>
+                    <SelectDropdown
+                      ariaLabel={isZh ? '角色头部' : 'Character head'}
+                      testId="d3d-gnm-head"
+                      value={normalizeGnmHead(selectedActor.gnmHead)?.preset ?? 'mannequin'}
+                      options={[
+                        { value: 'mannequin', label: isZh ? '站位人偶' : 'Blocking mannequin' },
+                        ...Object.keys(GNM_HEAD_PRESETS).map((preset, i) => ({ value: preset, label: `GNM ${String.fromCharCode(65 + i)}` })),
+                      ]}
+                      onValueChange={preset => handleUpdateActor(selectedActor.id, {
+                        gnmHead: preset === 'mannequin' ? undefined : {
+                          version: 1, preset: preset as GnmHeadState['preset'],
+                          expression: 'neutral', intensity: 1,
+                        },
+                      })}
+                    />
+                    <p className="otv-d3d-label">{isZh ? '中性材质头部，用于表情和镜头参考。' : 'Neutral material heads for expression and framing references.'}{' '}
+                      <a href="/gnm/NOTICE.txt" target="_blank" rel="noopener noreferrer" aria-label={isZh ? 'GNM 开源许可' : 'GNM open source license'}>GNM</a>
+                    </p>
+                  </div>
+                  {normalizeGnmHead(selectedActor.gnmHead) && <>
+                    <div className="otv-d3d-grid-2">
+                      {[0, Math.PI / 4, Math.PI / 2].map((angle, i) => <Button key={angle}
+                        size="xs" disabled={!gnm.ready} data-testid={`d3d-gnm-view-${i}`}
+                        onClick={() => {
+                          viewportRef.current?.frameActorHead(selectedActor.id, angle);
+                          setViewMode('director');
+                        }}>
+                        {isZh ? ['正面', '四分之三', '侧面'][i] : ['Front', 'Three-quarter', 'Profile'][i]}
+                      </Button>)}
+                    </div>
+                    <div className="otv-d3d-field">
+                      <label className="otv-d3d-label">{isZh ? '表情' : 'Expression'}</label>
+                      <SelectDropdown
+                        ariaLabel={isZh ? '角色表情' : 'Character expression'}
+                        testId="d3d-gnm-expression"
+                        value={selectedActor.gnmHead!.expression}
+                        options={GNM_EXPRESSIONS.map((value, i) => ({ value, label: isZh ? ['自然', '微笑', '惊讶', '眨眼'][i] : ['Neutral', 'Happy', 'Surprise', 'Wink'][i] }))}
+                        onValueChange={expression => handleUpdateActor(selectedActor.id, { gnmHead: {
+                          ...normalizeGnmHead(selectedActor.gnmHead)!, expression: expression as GnmHeadState['expression'],
+                        } })}
+                      />
+                    </div>
+                    <div className="otv-d3d-field">
+                      <label className="otv-d3d-label">{isZh ? '表情强度' : 'Expression intensity'}</label>
+                      <Slider label={isZh ? '表情强度' : 'Expression intensity'} min={0} max={1} step={0.01}
+                        value={normalizeGnmHead(selectedActor.gnmHead)!.intensity}
+                        onCommit={intensity => handleUpdateActor(selectedActor.id, { gnmHead: {
+                          ...normalizeGnmHead(selectedActor.gnmHead)!, intensity,
+                        } })}
+                      />
+                    </div>
+                  </>}
                   <div className="otv-d3d-field">
                     <label className="otv-d3d-label">{isZh ? '名称' : 'Name'}</label>
                     <input

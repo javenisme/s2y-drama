@@ -271,6 +271,7 @@ export interface Stage3DPoseJoints {
 }
 
 export interface Stage3DActor {
+  gnmHead?: import('./gnm-head.ts').GnmHeadState;
   id: string;
   label: string;
   color: string;

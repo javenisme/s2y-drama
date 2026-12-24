@@ -54,6 +54,7 @@ export interface Director3DViewportController {
     durationMs?: number,
   ) => Promise<{ blob: Blob; mimeType: string } | null>;
   resetView: () => void;
+  frameActorHead: (actorId: string, angle: number) => void;
   snapAxis: (axis: 'x' | '-x' | 'y' | 'z' | '-z' | 'iso') => void;
   focusObject: (target: [number, number, number]) => void;
   getCameraPose: () => {
@@ -999,6 +1000,7 @@ export const Director3DViewport = React.forwardRef<
         let rig = engine.actorRigs.get(actor.id);
         if (
           !rig ||
+          rig.gnmPreset !== actor.gnmHead?.preset ||
           rig.labelText !== (actor.label || 'Actor') ||
           rig.accentColor !== (actor.color || '#22d3ee')
         ) {
@@ -1366,6 +1368,22 @@ export const Director3DViewport = React.forwardRef<
               await engine.setPose(prevPose, false);
             }
           }
+        },
+        frameActorHead(actorId, angle) {
+          const engine = engineRef.current;
+          const rig = engine?.actorRigs.get(actorId);
+          if (!engine || !rig?.gnmHead) return;
+          rig.root.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(rig.gnmHead);
+          const target = bounds.getCenter(new THREE.Vector3());
+          const distance = Math.max(0.6, bounds.getSize(new THREE.Vector3()).length() * 2);
+          const direction = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
+            .applyQuaternion(rig.headPivot.getWorldQuaternion(new THREE.Quaternion()));
+          const position = target.clone().addScaledVector(direction, distance);
+          const pose = { position: position.toArray() as [number, number, number],
+            target: target.toArray() as [number, number, number], fov: 38 };
+          directorPoseRef.current = pose;
+          void engine.setPose(pose, false);
         },
         resetView() {
           const engine = engineRef.current;
