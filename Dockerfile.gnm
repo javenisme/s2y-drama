@@ -10,7 +10,7 @@ RUN npm run build && npm prune --omit=dev --ignore-scripts
 
 FROM python:3.12-slim-bookworm AS gnm-build
 RUN apt-get update && apt-get install -y --no-install-recommends git build-essential libjpeg62-turbo-dev zlib1g-dev libgl1 libglib2.0-0 libgomp1 && rm -rf /var/lib/apt/lists/*
-RUN python -m venv /opt/gnm && /opt/gnm/bin/pip install --no-cache-dir 'google-gnm[predict] @ git+https://github.com/google/GNM.git@69a73d4e70c0daacdb2af9e71cc8e52260868781'
+RUN python -m venv /opt/gnm && /opt/gnm/bin/python -m pip install --no-cache-dir --upgrade pip==26.3.1 && /opt/gnm/bin/pip install --no-cache-dir 'google-gnm[predict] @ git+https://github.com/google/GNM.git@69a73d4e70c0daacdb2af9e71cc8e52260868781'
 # Upstream merged CVE-2026-137940 fix; keep its real 13.1.0.dev0 metadata.
 RUN /opt/gnm/bin/pip install --no-cache-dir --no-deps --force-reinstall 'pillow @ git+https://github.com/python-pillow/Pillow.git@f1d7ae17507a9131ee5f7599dd045a6ef4d40e08'
 ENV GNM_CACHE_DIR=/opt/gnm-cache OMP_NUM_THREADS=2 TF_NUM_INTRAOP_THREADS=2 TF_NUM_INTEROP_THREADS=2
