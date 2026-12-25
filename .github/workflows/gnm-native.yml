@@ -37,7 +37,7 @@ jobs:
       - name: Non-root offline real photo and video flow
         run: |
           set -o pipefail
-          docker run --rm --network none --cpus=2 --memory=4g --user=1000:1000 --entrypoint /opt/gnm/bin/python --mount type=bind,source="$PWD/tests/fixtures/gnm-linux",target=/app/tests/fixtures/gnm-linux,readonly dispike-gnm-check /app/tests/fixtures/gnm-linux/measure.py 2>&1 | tee gnm-ci/real-flow.log
+          docker run --rm --network none --cpus=2 --memory=6g --memory-swap=6g --user=1000:1000 --entrypoint /opt/gnm/bin/python --mount type=bind,source="$PWD/tests/fixtures/gnm-linux",target=/app/tests/fixtures/gnm-linux,readonly dispike-gnm-check /app/tests/fixtures/gnm-linux/measure.py 2>&1 | tee gnm-ci/real-flow.log
       - name: Verify image processing isolation and list exact Python dependencies
         run: |
           set -o pipefail
@@ -53,7 +53,7 @@ jobs:
           if /tmp/gnm-audit/bin/pip-audit --strict --no-deps --disable-pip -s osv -r gnm-ci/pillow-vulnerable-control.txt -f json -o gnm-ci/pillow-vulnerable-control.json; then
             echo 'Expected vulnerable baseline was not detected'; exit 1
           fi
-          python3 -c 'import json; d=json.load(open("gnm-ci/pillow-vulnerable-control.json")); assert any(v["id"]=="GHSA-rr9w-vmjp-9cg9" or "CVE-2026-137940" in v.get("aliases",[]) for p in d["dependencies"] for v in p.get("vulns",[]))'
+          python3 -c 'import json; d=json.load(open("gnm-ci/pillow-vulnerable-control.json")); assert any(bool({v["id"], *v.get("aliases",[])} & {"GHSA-rr9w-vmjp-9cg9", "CVE-2026-137940"}) for p in d["dependencies"] for v in p.get("vulns",[]))'
           /tmp/gnm-audit/bin/pip-audit --strict --no-deps --disable-pip -s osv -r gnm-ci/requirements.txt -f json -o gnm-ci/audit.json
       - uses: actions/upload-artifact@v4
         if: always()
