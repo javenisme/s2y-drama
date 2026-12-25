@@ -1,3 +1,4 @@
+import { GnmHandoffs } from '../gnm/handoff.ts';
 import { parseVoicePlan } from '../../shared/voice-plan.ts';
 import { preservedTemplatePreviewBody } from './template-edit.ts';
 import { hostedTemplateCatalogOptions } from './template-catalog.ts';
@@ -41,6 +42,10 @@ export function allowedHostedRoute(method: string, pathname: string): boolean {
   if (/^\/projects\/[a-zA-Z0-9_-]+\/interactive\/[a-zA-Z0-9_-]+\/(?:swap-media|revert-media|fix-timing|render-videos|canvas-link|canvas-sync|validate|simulate|export|prepare-generation)$/.test(p)) return method === 'POST';
   if (p === '/dispike/director' || p === '/dispike/voice/plan') return method === 'POST';
   if (['/skills', '/pricing/go', '/pricing/config', '/models', '/providers', '/settings', '/account/status', '/account/balance', '/materials', '/templates/status', '/analytics/usage', '/assets', '/events'].includes(p)) return method === 'GET' || (p === '/settings' && method === 'PATCH');
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/gnm\/performance$/.test(p)) return method === 'POST';
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/gnm\/characters$/.test(p)) return ['GET', 'POST'].includes(method);
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/gnm\/characters\/[a-f0-9-]+$/.test(p)) return method === 'DELETE';
+  if (/^\/projects\/[a-zA-Z0-9_-]+\/gnm\/characters\/[a-f0-9-]+\/(?:mesh|openxr)$/.test(p)) return method === 'GET';
   if (p === '/models/estimate') return method === 'POST';
   if (p === '/projects') return method === 'GET' || method === 'POST';
   if (p === '/templates') return ['GET', 'POST'].includes(method);
@@ -150,6 +155,19 @@ export function createHostedApp(options: HostedOptions = {}) {
     c.header('Content-Security-Policy', "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     return c.body(new Uint8Array(file.bytes));
   });
+  const gnmHandoffs = new GnmHandoffs();
+  app.get('/api/dispike/gnm/handoff/:token', c => {
+    if (c.req.header('origin') !== 'https://studio.dispike.com') return c.notFound();
+    c.header('Access-Control-Allow-Origin', 'https://studio.dispike.com');
+    c.header('Access-Control-Allow-Credentials', 'true');
+    c.header('Vary', 'Origin');
+    const session = sessions.get(digest(getCookie(c, COOKIE) ?? ''));
+    if (!session || session.credential.expiresAt <= Date.now()) return c.json({ error: 'Sign in to Drama' }, 401);
+    if (c.req.query('userId') !== session.credential.userId) return c.json({ error: 'Use the same account in Studio and Drama' }, 403);
+    const image = gnmHandoffs.redeem(c.req.param('token'), session.credential.userId);
+    if (!image) return c.notFound();
+    return c.body(new Uint8Array(image), 200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+  });
   app.get('/api/health', c => c.json({ ok: true, product: 'Dispike Drama', billing: 'Dispike Credits', release: process.env.RAILWAY_GIT_COMMIT_SHA ?? process.env.DRAMA_RELEASE_SHA ?? null }));
   app.get('/api/runtime-config', c => c.json(CLOUD_CONFIG));
   app.get('/api/dispike/session', c => { const s = sessions.get(digest(getCookie(c, COOKIE) ?? '')); return c.json({ signedIn: !!s && s.credential.expiresAt > Date.now(), userId: s && s.credential.expiresAt > Date.now() ? s.credential.userId : undefined }); });
@@ -167,7 +185,7 @@ export function createHostedApp(options: HostedOptions = {}) {
     setCookie(c, COOKIE, token, { httpOnly: true, secure: origin.startsWith('https:'), sameSite: 'Strict', path: '/', maxAge: Math.max(1, Math.floor((credential.expiresAt - now) / 1000)) });
     return c.json({ signedIn: true, userId: credential.userId });
   });
-  app.delete('/api/dispike/session', c => { sessions.delete(digest(getCookie(c, COOKIE) ?? '')); deleteCookie(c, COOKIE, { path: '/' }); return c.json({ signedIn: false }); });
+  app.delete('/api/dispike/session', c => { const old = sessions.get(digest(getCookie(c, COOKIE) ?? '')); if (old) gnmHandoffs.revoke(old.credential.userId); sessions.delete(digest(getCookie(c, COOKIE) ?? '')); deleteCookie(c, COOKIE, { path: '/' }); return c.json({ signedIn: false }); });
 
   app.all('/api/*', async c => {
     const session = sessions.get(digest(getCookie(c, COOKIE) ?? ''));
@@ -191,9 +209,18 @@ export function createHostedApp(options: HostedOptions = {}) {
       try { return c.json(await preview.prepare(payload.videoUrl, c.req.raw.signal)); }
       catch (error) { const code = (error as { code?: string }).code; return c.json({ error: '无法预览此链接，请使用公开视频链接；需要登录的视频不支持。', code }, 422); }
     }
+    const handoffMatch = pathname.match(/^\/api\/projects\/([a-zA-Z0-9_-]+)\/gnm\/handoff$/);
     const shareMatch = pathname.match(/^\/api\/projects\/([a-zA-Z0-9_-]+)\/interactive\/([a-zA-Z0-9_-]+)\/share$/);
-    if (!shareMatch && pathname !== '/api/dispike/quote' && !allowedHostedRoute(c.req.method, pathname)) return c.json({ error: '此本地功能未在云端开放。' }, 403);
+    if (!handoffMatch && !shareMatch && pathname !== '/api/dispike/quote' && !allowedHostedRoute(c.req.method, pathname)) return c.json({ error: '此本地功能未在云端开放。' }, 403);
     const runtime = await getRuntime(session.credential);
+    if (handoffMatch) {
+      if (c.req.method !== 'POST') return c.notFound();
+      if (!existsSync(path.join(runtime.root, handoffMatch[1], 'project.json'))) return c.notFound();
+      const body = await c.req.parseBody();
+      if (!(body.file instanceof File) || body.file.type !== 'image/png' || body.file.size > 8 * 1024 * 1024) return c.json({ error: 'Invalid screenshot' }, 400);
+      try { return c.json({ token: gnmHandoffs.mint(session.credential.userId, new Uint8Array(await body.file.arrayBuffer())) }); }
+      catch { return c.json({ error: 'Reference handoff unavailable' }, 429); }
+    }
     if (shareMatch) {
       if (!['GET', 'POST', 'DELETE'].includes(c.req.method)) return c.notFound();
       const [, projectId, storyId] = shareMatch;
@@ -352,7 +379,7 @@ export function createHostedApp(options: HostedOptions = {}) {
     if (pathname.includes('.')) return c.notFound();
     return c.html(cloudHtml(await readFile(path.join(base, 'index.html'), 'utf8')));
   });
-  return { app, close: async () => { await Promise.all([...previews.values()].map(item => item.close())); for (const pending of runtimes.values()) await (await pending).handle.close(); }, sessions };
+  return { app, close: async () => { gnmHandoffs.clear(); await Promise.all([...previews.values()].map(item => item.close())); for (const pending of runtimes.values()) await (await pending).handle.close(); }, sessions };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

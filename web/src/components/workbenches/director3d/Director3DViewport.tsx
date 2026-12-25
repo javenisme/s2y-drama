@@ -1,3 +1,4 @@
+import { applyGnmPerformance } from './gnmHead';
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -55,6 +56,7 @@ export interface Director3DViewportController {
   ) => Promise<{ blob: Blob; mimeType: string } | null>;
   resetView: () => void;
   frameActorHead: (actorId: string, angle: number) => void;
+  applyActorPerformance: (actorId: string, weights: number[]) => void;
   snapAxis: (axis: 'x' | '-x' | 'y' | 'z' | '-z' | 'iso') => void;
   focusObject: (target: [number, number, number]) => void;
   getCameraPose: () => {
@@ -1000,7 +1002,7 @@ export const Director3DViewport = React.forwardRef<
         let rig = engine.actorRigs.get(actor.id);
         if (
           !rig ||
-          rig.gnmPreset !== actor.gnmHead?.preset ||
+          rig.gnmPreset !== (actor.gnmHead?.characterId ?? actor.gnmHead?.preset) ||
           rig.labelText !== (actor.label || 'Actor') ||
           rig.accentColor !== (actor.color || '#22d3ee')
         ) {
@@ -1368,6 +1370,9 @@ export const Director3DViewport = React.forwardRef<
               await engine.setPose(prevPose, false);
             }
           }
+        },
+        applyActorPerformance(actorId, weights) {
+          applyGnmPerformance(engineRef.current?.actorRigs.get(actorId)?.gnmHead, weights);
         },
         frameActorHead(actorId, angle) {
           const engine = engineRef.current;

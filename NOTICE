@@ -102,3 +102,17 @@ do not describe this Docker distribution, which uses Debian's FFmpeg packages.
 Hosted video-link previews use the Debian yt-dlp package (GPL-3.0-or-later).
 Copyright yt-dlp contributors. License: /usr/share/common-licenses/GPL-3;
 corresponding package source: https://sources.debian.org/src/yt-dlp/ .
+
+Optional GNM photo fitting and facial performance transfer
+--------------------------------------------------------
+Uses Google GNM / GMR Head v4 and OpenXR expression conversion, source revision
+69a73d4e70c0daacdb2af9e71cc8e52260868781, licensed under Apache-2.0.
+Source and model cards: https://github.com/google/GNM
+The optional fitting image installs the upstream package and model weights;
+user photographs and fitted character assets are not part of this distribution.
+
+Optional GNM fitting image: Pillow (Python Imaging Library fork), MIT-CMU license,
+Copyright Secret Labs AB, Fredrik Lundh and Pillow contributors. The image uses
+Pillow upstream commit f1d7ae17507a9131ee5f7599dd045a6ef4d40e08 (PR10641),
+version 13.1.0.dev0, to include CVE-2026-137940's native arithmetic fix.
+The original package license is retained in the installed distribution.

@@ -84,6 +84,8 @@ const optionalBodies = new Set([
 ]);
 
 const multipartRoutes = new Set([
+  'POST /projects/:id/gnm/characters',
+  'POST /projects/:id/gnm/performance',
   'POST /remake/sessions', 'PATCH /remake/sessions/:projectId/roles/:roleId',
   'POST /remake/sessions/:projectId/swap-actor', 'POST /remake/adapt/analyze',
   'POST /remake/adapt/:analysisId/upload-cast',

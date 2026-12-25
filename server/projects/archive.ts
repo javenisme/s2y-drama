@@ -1,3 +1,4 @@
+import { gnmCharacterPaths } from '../../shared/gnm-head.ts';
 import { isWorkflowSource } from '../../shared/media-refs.ts';
 import type { ZipFile } from 'yauzl';
 import { archiveEntries, extractFile, readDocument, withArchive } from './archive-reader.ts';
@@ -150,6 +151,7 @@ function checkCanvasAssets(
     data.inputAssets?.forEach(checkRef);
     data.outputAssets?.forEach(checkRef);
     const stage = data.stage3d;
+    stage?.actors?.forEach(actor => gnmCharacterPaths(actor.gnmHead).forEach(check));
     check(stage?.glbRelativePath);
     check(stage?.backdropImagePath);
     stage?.props?.forEach(prop => check(prop.glbRelativePath));
@@ -255,6 +257,7 @@ function collectCanvasReferencedPaths(canvas: CanvasDocument, out: Set<string>):
       if (!ref.sourceProjectId) addIfSafe(ref.relativePath);
     }
     if (data.stage3d) {
+      data.stage3d.actors?.forEach(actor => gnmCharacterPaths(actor.gnmHead).forEach(addIfSafe));
       addIfSafe(data.stage3d.glbRelativePath);
       addIfSafe(data.stage3d.backdropImagePath);
       for (const prop of data.stage3d.props ?? []) addIfSafe(prop.glbRelativePath);

@@ -1,3 +1,4 @@
+import { GnmPerformanceControls } from './GnmPerformanceControls';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import RiAddLine from 'open-design-ui/icons/add-line';
 import RiAiGenerate3dLine from 'open-design-ui/icons/ai-generate-3d-line';
@@ -309,7 +310,22 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
   );
 
   // Local UI state
-  const gnm = useGnmHeads(stage.actors);
+  const gnm = useGnmHeads(stage.actors, project?.id);
+  const [characters, setCharacters] = useState<Array<{ id: string; name: string; capturedWeights?: number[] }>>([]);
+  const [fitAvailable, setFitAvailable] = useState(false);
+  const [fittingPhoto, setFittingPhoto] = useState(false);
+  const fitScope = useRef(0);
+  useEffect(() => { fitScope.current++; return () => { fitScope.current++; }; }, [project?.id, effectiveNodeId]);
+  const [fitMessage, setFitMessage] = useState('');
+  const [photoConsent, setPhotoConsent] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setCharacters([]); setFitAvailable(false); setFittingPhoto(false); setFitMessage(''); setPhotoConsent(false);
+    if (project) void api.listGnmCharacters(project.id).then(result => {
+      if (active) { setCharacters(result.characters); setFitAvailable(result.available); }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [project?.id]);
   const [leftOpen, setLeftOpen] = useState(true);
   const [leftTab, setLeftTab] = useState<LeftRailTab>('scene');
   const [viewMode, setViewMode] = useState<DirectorViewMode>('director');
@@ -1416,6 +1432,19 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
           >
             <span>{isZh ? '截取当前视角 → 画布' : 'Capture → Canvas'}</span>
           </Button>
+          <Button size="sm" disabled={!project || capturing || !gnm.ready} data-testid="d3d-gnm-studio"
+            onClick={async () => {
+              if (!project || !viewportRef.current) return;
+              setCapturing(true);
+              try {
+                const blob = await viewportRef.current.captureView({ aspectRatio: viewMode === 'camera' ? activeCamera?.aspectRatio : '16:9', hideHelpers: true });
+                if (!blob) throw new Error('Capture failed');
+                const { token } = await api.handoffGnmScreenshot(project.id, new File([blob], 'drama-reference.png', { type: 'image/png' }));
+                const url = `https://studio.dispike.com/${isZh ? 'zh' : 'en'}/video#drama-reference=${token}`;
+                window.location.assign(url);
+              } catch { setFitMessage(isZh ? 'Studio 交接未完成，请确认两个应用使用同一个账号。' : 'Studio handoff failed. Use the same account in both apps.'); }
+              finally { setCapturing(false); }
+            }}>{isZh ? '当前画面 → Studio 参考图' : 'Current view → Studio reference'}</Button>
         </div>
       </header>
 
@@ -2409,14 +2438,16 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                     <SelectDropdown
                       ariaLabel={isZh ? '角色头部' : 'Character head'}
                       testId="d3d-gnm-head"
-                      value={normalizeGnmHead(selectedActor.gnmHead)?.preset ?? 'mannequin'}
+                      value={normalizeGnmHead(selectedActor.gnmHead)?.characterId ?? normalizeGnmHead(selectedActor.gnmHead)?.preset ?? 'mannequin'}
                       options={[
                         { value: 'mannequin', label: isZh ? '站位人偶' : 'Blocking mannequin' },
+                        ...characters.map(character => ({ value: character.id, label: character.name })),
                         ...Object.keys(GNM_HEAD_PRESETS).map((preset, i) => ({ value: preset, label: `GNM ${String.fromCharCode(65 + i)}` })),
                       ]}
                       onValueChange={preset => handleUpdateActor(selectedActor.id, {
                         gnmHead: preset === 'mannequin' ? undefined : {
-                          version: 1, preset: preset as GnmHeadState['preset'],
+                          version: 1, preset: Object.hasOwn(GNM_HEAD_PRESETS, preset) ? preset as GnmHeadState['preset'] : 'head-a',
+                          ...(characters.some(c => c.id === preset) ? { characterId: preset } : {}),
                           expression: 'neutral', intensity: 1,
                         },
                       })}
@@ -2425,6 +2456,83 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                       <a href="/gnm/NOTICE.txt" target="_blank" rel="noopener noreferrer" aria-label={isZh ? 'GNM 开源许可' : 'GNM open source license'}>GNM</a>
                     </p>
                   </div>
+                  <div className="otv-d3d-field">
+                    <label className="otv-d3d-label">
+                      <input type="checkbox" checked={photoConsent} onChange={e => setPhotoConsent(e.target.checked)} />
+                      {isZh ? '我有权使用上传的照片或视频进行角色拟合与表演提取' : 'I have permission to use the uploaded photo or video for fitting and performance extraction'}
+                    </label>
+                    <label className="otv-d3d-label">{isZh ? '从照片创建角色（JPEG/PNG，最大 8 MB）' : 'Create character from photo (JPEG/PNG, up to 8 MB)'}
+                      <input type="file" accept="image/jpeg,image/png" disabled={!fitAvailable || !photoConsent || fittingPhoto} data-testid="d3d-gnm-photo"
+                        onChange={async e => {
+                          const file = e.target.files?.[0]; e.target.value = '';
+                          if (!file || !project || !photoConsent) return;
+                          setPhotoConsent(false);
+                          const actorId = selectedActor.id;
+                          const scope = fitScope.current;
+                          setFittingPhoto(true); setFitMessage('');
+                          try {
+                            const { character } = await api.fitGnmCharacter(project.id, file, selectedActor.label);
+                            if (scope !== fitScope.current) return;
+                            setCharacters(items => [...items, character]);
+                            patchStage({ actors: lastCommittedRef.current.actors.map(a => a.id === actorId ? { ...a, gnmHead: { version: 1 as const, preset: 'head-a' as const, characterId: character.id, expression: 'neutral' as const, intensity: 1 } } : a) });
+                            setFitMessage(isZh ? '角色已保存，可在此项目的其他镜头中选择。原图已删除。' : 'Character saved for reuse across this project. Source photo deleted.');
+                          } catch { if (scope !== fitScope.current) return; setFitMessage(isZh ? '拟合未完成，请检查任务记录后重试。没有保存失败结果。' : 'Fitting did not finish. Check jobs before retrying. Failed results are not saved.'); }
+                          finally { if (scope === fitScope.current) setFittingPhoto(false); }
+                        }} />
+                    </label>
+                    <p className="otv-d3d-label" role="status">{fittingPhoto ? (fitMessage || (isZh ? '正在拟合，可在任务栏取消；请勿重复提交。' : 'Fitting; cancel in Jobs. Avoid duplicate submissions.')) : fitMessage || (!fitAvailable ? (isZh ? '照片拟合尚未在此环境启用。' : 'Photo fitting is not enabled here.') : (isZh ? '只拟合头部形状，不重建发型、服饰或照片纹理。原图处理后删除。' : 'Fits head shape, without hair, clothes or photo texture. Source deleted after processing.'))}</p>
+                    {selectedActor.gnmHead?.characterId && <Button size="xs" onClick={async () => {
+                      if (!project) return;
+                      const id = selectedActor.gnmHead!.characterId!;
+                      const scope = fitScope.current;
+                      try {
+                        await api.deleteGnmCharacter(project.id, id);
+                        if (scope !== fitScope.current) return;
+                        setCharacters(items => items.filter(c => c.id !== id));
+                        patchStage({ actors: stage.actors.map(a => a.gnmHead?.characterId === id ? { ...a, gnmHead: undefined } : a) });
+                        setFitMessage(isZh ? '角色及派生资产已删除，其他镜头引用将显示不可用。' : 'Character assets deleted. References in other shots become unavailable.');
+                      } catch { setFitMessage(isZh ? '删除未完成。' : 'Deletion failed.'); }
+                    }}>{isZh ? '删除此角色及资产' : 'Delete character and assets'}</Button>}
+                  </div>
+                  <Button size="xs" onClick={async () => {
+                    if (!project) return;
+                    const scope = fitScope.current;
+                    try { const result = await api.listGnmCharacters(project.id); if (scope === fitScope.current) { setCharacters(result.characters); setFitAvailable(result.available); } }
+                    catch { if (scope === fitScope.current) setFitMessage(isZh ? '角色库读取失败。' : 'Character library unavailable.'); }
+                  }}>{isZh ? '刷新角色库' : 'Refresh characters'}</Button>
+                  {selectedActor.gnmHead?.characterId && <div className="otv-d3d-field">
+                    <label className="otv-d3d-label">{isZh ? '迁移已拟合照片中的表情' : 'Transfer an expression captured from a fitted photo'}</label>
+                    <SelectDropdown ariaLabel={isZh ? '照片表演来源' : 'Photo performance source'} testId="d3d-gnm-photo-performance"
+                      value={characters.find(c => c.capturedWeights && JSON.stringify(c.capturedWeights) === JSON.stringify(selectedActor.gnmHead?.openxrWeights))?.id ?? ''}
+                      options={[{ value: '', label: isZh ? '选择表演来源' : 'Choose performance source' }, ...characters.filter(c => c.capturedWeights).map(c => ({ value: c.id, label: c.name }))]}
+                      onValueChange={id => {
+                        const source = characters.find(c => c.id === id);
+                        if (source?.capturedWeights) handleUpdateActor(selectedActor.id, { gnmHead: { ...selectedActor.gnmHead!, openxrWeights: source.capturedWeights } });
+                      }} />
+                  </div>}
+                  {selectedActor.gnmHead?.characterId && <label className="otv-d3d-label">{isZh ? '从单脸视频提取表演（MP4，5 秒/1080p/25 MB，2 帧/秒）' : 'Extract facial performance (MP4, 5s / 1080p / 25 MB, 2 fps)'}
+                    <input type="file" accept="video/mp4" data-testid="d3d-gnm-video" disabled={!fitAvailable || !photoConsent || fittingPhoto} onChange={async e => {
+                      const file = e.target.files?.[0]; e.target.value = '';
+                      if (!file || !project || !photoConsent) return;
+                      const scope = fitScope.current;
+                      const actorId = selectedActor.id;
+                      const characterId = selectedActor.gnmHead!.characterId;
+                      setPhotoConsent(false); setFittingPhoto(true); setFitMessage(isZh ? '正在提取视频表演，可在任务栏取消。' : 'Extracting facial performance; cancel in Jobs.');
+                      try {
+                        const result = await api.extractGnmPerformance(project.id, file);
+                        if (scope !== fitScope.current) return;
+                        if (!lastCommittedRef.current.actors.some(a => a.id === actorId && a.gnmHead?.characterId === characterId)) {
+                          setFitMessage(isZh ? '目标角色已更改，提取结果未应用。' : 'The target character changed; the extracted performance was not applied.'); return;
+                        }
+                        patchStage({ actors: lastCommittedRef.current.actors.map(a => a.id === actorId && a.gnmHead && a.gnmHead.characterId === characterId ? { ...a, gnmHead: { ...a.gnmHead, performance: result.performance, openxrWeights: result.performance.frames[0].weights } } : a) });
+                        setFitMessage(isZh ? '视频表演已提取。原视频与采样帧已删除；可播放、选帧或导出参数。' : 'Performance extracted. Source video and sampled frames deleted. Play, scrub or export the parameters.');
+                      } catch { if (scope === fitScope.current) setFitMessage(isZh ? '表演提取未完成，请使用全程单脸的短 MP4；没有保存失败结果。' : 'Extraction failed. Use one clear face throughout a short MP4. Failed results are not saved.'); }
+                      finally { if (scope === fitScope.current) setFittingPhoto(false); }
+                    }} />
+                  </label>}
+                  {selectedActor.gnmHead?.characterId && <GnmPerformanceControls key={selectedActor.id} head={selectedActor.gnmHead} isZh={isZh}
+                    onChange={head => handleUpdateActor(selectedActor.id, { gnmHead: head })}
+                    onFrame={weights => viewportRef.current?.applyActorPerformance(selectedActor.id, weights)} />}
                   {normalizeGnmHead(selectedActor.gnmHead) && <>
                     <div className="otv-d3d-grid-2">
                       {[0, Math.PI / 4, Math.PI / 2].map((angle, i) => <Button key={angle}
@@ -2444,7 +2552,7 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
                         value={selectedActor.gnmHead!.expression}
                         options={GNM_EXPRESSIONS.map((value, i) => ({ value, label: isZh ? ['自然', '微笑', '惊讶', '眨眼'][i] : ['Neutral', 'Happy', 'Surprise', 'Wink'][i] }))}
                         onValueChange={expression => handleUpdateActor(selectedActor.id, { gnmHead: {
-                          ...normalizeGnmHead(selectedActor.gnmHead)!, expression: expression as GnmHeadState['expression'],
+                          ...normalizeGnmHead(selectedActor.gnmHead)!, openxrWeights: undefined, expression: expression as GnmHeadState['expression'],
                         } })}
                       />
                     </div>
