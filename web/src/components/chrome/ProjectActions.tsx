@@ -22,18 +22,20 @@ function useProjectActionState() {
     void navigate(buildWorkspacePath(projectId, 'canvas', targetCanvas));
   };
 
-  const handleQuickNew = async () => {
+  const handleQuickNew = async (acting = false) => {
     if (busy || !await confirmCanvasLeave()) return;
     setCreating(true);
     try {
       const num = projects.length + 1;
       const created = await createProject({
-        name: locale === 'zh-CN' ? `新建项目 ${num}` : `Project ${num}`,
+        name: acting ? (locale === 'zh-CN' ? `数字演员 ${num}` : `Digital Actor ${num}`) : locale === 'zh-CN' ? `新建项目 ${num}` : `Project ${num}`,
         kind: 'short-drama',
         aspectRatio: '9:16',
       });
       const cid = useAppStore.getState().activeCanvasId ?? created.activeCanvasId ?? created.canvases?.[0]?.id;
-      void navigate(buildWorkspacePath(created.id, 'canvas', cid));
+      void navigate(buildWorkspacePath(created.id, 'canvas', cid), acting ? {
+        state: { actorProject: created.id, actorCanvas: cid },
+      } : undefined);
     } catch (err) {
       pushToast(err instanceof Error ? err.message : (locale === 'zh-CN' ? '新建项目失败' : 'Failed to create project'), 'error');
     } finally {

@@ -90,6 +90,9 @@ export const appRoutes: RouteObject[] = [
           { index: true, element: <HomePage /> },
           { path: 'remake', element: <RemakePage /> },
           { path: 'interactive', element: <InteractiveHubPage /> },
+          { path: 'actors', lazy: async () => ({
+            Component: (await loadModuleWithRetry(() => import('../pages/ActorsPage'))).ActorsPage,
+          }) },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'assets', element: <AssetsPage /> },
           { path: 'mcp-hub', element: <McpPage /> },

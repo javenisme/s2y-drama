@@ -88,7 +88,7 @@ export function LazyModalHost() {
       {modal.kind === 'provider-setup' && (
         <ProviderSetupModal pendingAction={modal.pendingAction} />
       )}
-      {modal.kind === 'director-3d' && <Director3DWorkbench nodeId={modal.nodeId} />}
+      {modal.kind === 'director-3d' && <Director3DWorkbench acting={modal.acting} nodeId={modal.nodeId} />}
       {modal.kind === 'video-editor' && <VideoEditorWorkbench nodeId={modal.nodeId} />}
     </LazyBoundary>
   );
