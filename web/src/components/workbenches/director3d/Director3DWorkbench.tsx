@@ -92,6 +92,7 @@ import { LazyStyle } from '@/components/common/LazyStyle';
 import director3dCss from './director3d.css?inline';
 
 export interface Director3DWorkbenchProps {
+  acting?: boolean;
   nodeId: string;
 }
 
@@ -271,7 +272,7 @@ function nextAnimationFrame(): Promise<void> {
   });
 }
 
-export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId }) => {
+export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId, acting = false }) => {
   const locale = useAppStore((s) => s.locale);
   const project = useAppStore((s) => s.getActiveProject());
   const activeCanvasId = useAppStore((s) => s.activeCanvasId);
@@ -327,12 +328,15 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
     return () => { active = false; };
   }, [project?.id]);
   const [leftOpen, setLeftOpen] = useState(true);
-  const [leftTab, setLeftTab] = useState<LeftRailTab>('scene');
+  const [leftTab, setLeftTab] = useState<LeftRailTab>(acting ? 'actors' : 'scene');
   const [viewMode, setViewMode] = useState<DirectorViewMode>('director');
   const [transformMode, setTransformMode] = useState<DirectorTransformMode>('translate');
   const [showRuleOfThirds, setShowRuleOfThirds] = useState(true);
   const [selectedEntity, setSelectedEntity] = useState<DirectorEntitySelection>(
-    () => (stage.actors[0] ? { kind: 'actor', id: stage.actors[0].id } : null),
+    () => {
+      const actor = (acting && stage.actors.find(a => a.gnmHead?.characterId)) || stage.actors[0];
+      return actor ? { kind: 'actor', id: actor.id } : null;
+    },
   );
   const [inspectorTab, setInspectorTab] = useState<'props' | 'pose'>('props');
   const [hierarchySearch, setHierarchySearch] = useState('');
@@ -1297,7 +1301,7 @@ export const Director3DWorkbench: React.FC<Director3DWorkbenchProps> = ({ nodeId
               <DirectorChairIcon size={14} />
             </span>
             <span className="otv-d3d-title">
-              {isZh ? '3D 导演台' : '3D Director Desk'}
+              {acting ? (isZh ? '数字演员工作室' : 'Digital Actor Studio') : (isZh ? '3D 导演台' : '3D Director Desk')}
             </span>
             {stageNode?.data.label && (
               <Badge variant="neutral" size="sm">

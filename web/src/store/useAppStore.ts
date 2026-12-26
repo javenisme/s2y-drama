@@ -208,7 +208,7 @@ export type ModalState =
   | { kind: 'link-folder' }
   | { kind: 'missing-assets'; items: MissingArchiveAsset[] }
   | { kind: 'sculta-3d'; initialAssetPath?: string }
-  | { kind: 'director-3d'; nodeId: string }
+  | { kind: 'director-3d'; nodeId: string; acting?: boolean }
   | { kind: 'video-editor'; nodeId: string }
   | { kind: 'provider-setup'; pendingAction?: ProviderSetupPendingAction };
 
@@ -1121,7 +1121,7 @@ export interface AppState {
     section?: string,
     hookId?: OpenTvHookId,
   ) => void;
-  openDirector3D: (nodeId: string) => void;
+  openDirector3D: (nodeId: string, acting?: boolean) => void;
   openVideoEditor: (nodeId: string) => void;
   closeModal: () => void;
 
@@ -4765,9 +4765,9 @@ function createAppStore(
       set({ modal: { kind } as ModalState });
     }
   },
-  openDirector3D: (nodeId) => {
+  openDirector3D: (nodeId, acting = false) => {
     trackUiClick('overlay', 'open_modal', { modal_kind: 'director-3d' });
-    set({ modal: { kind: 'director-3d', nodeId } });
+    set({ modal: { kind: 'director-3d', nodeId, acting } });
   },
   openVideoEditor: (nodeId) => {
     trackUiClick('overlay', 'open_modal', { modal_kind: 'video-editor' });
