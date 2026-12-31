@@ -139,7 +139,7 @@ export function createHostedApp(options: HostedOptions = {}) {
 
   app.onError((error, c) => { options.onError?.(error); const status = error instanceof DispikeError ? error.status : 500; return c.json({ error: error instanceof DispikeError ? error.message : '请求未完成，请稍后重试。' }, status as 400); });
   app.use('*', async (c, next) => {
-    if (refuseDirect(c.req.header('x-real-ip'), c.req.path.startsWith('/api/') ? c.req.header('authorization') : undefined, c.req.header('host'), c.req.path)) return c.json({ error: 'Forbidden' }, 403, { 'Cache-Control': 'no-store' });
+    if (refuseDirect(c.req.header('x-real-ip'), c.req.header('x-edge-secret'), c.req.path.startsWith('/api/') ? c.req.header('authorization') : undefined, c.req.header('host'), c.req.path)) return c.json({ error: 'Forbidden' }, 403, { 'Cache-Control': 'no-store' });
     c.header('X-Content-Type-Options', 'nosniff'); c.header('Referrer-Policy', 'same-origin'); c.header('X-Frame-Options', 'DENY');
     if (c.req.path.startsWith('/api/')) c.header('Cache-Control', 'no-store');
     if (mutation(c.req.method) && (c.req.header('origin') !== origin || c.req.header('sec-fetch-site') === 'cross-site')) return c.json({ error: 'Cross-origin request refused' }, 403);
