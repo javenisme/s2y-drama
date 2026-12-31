@@ -1,9 +1,13 @@
-import { BlockList, isIP } from 'node:net';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 
 /**
  * Refuses requests that reached Railway without passing through Cloudflare,
- * where the WAF, flood limit and cache rules live. Railway writes X-Real-IP with
- * the address that connected to it; a public one outside Cloudflare came direct.
+ * where the WAF, flood limit and cache rules live.
+ * Cloudflare adds `X-Edge-Secret` to every request it forwards; a request from a
+ * public address without the right value came direct. (X-Real-IP cannot tell: Railway
+ * writes the visitor's own address there, also behind Cloudflare.) Without
+ * ORIGIN_GUARD_SECRET the check is off.
  * Healthchecks and private-network calls carry no public address and pass. Our own
  * services call each other's public host names from inside Railway, so a request with
  * an Authorization header passes too: the route checks that credential itself.
@@ -11,21 +15,6 @@ import { BlockList, isIP } from 'node:net';
  * ORIGIN_GUARD=log (default) records direct requests, `enforce` answers 403,
  * `off` disables it. Inactive outside Railway.
  */
-
-// https://www.cloudflare.com/ips-v4 and /ips-v6 (same list as dispike.com).
-const CLOUDFLARE_RANGES: readonly string[] = [
-  '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
-  '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17',
-  '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
-  '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32',
-  '2a06:98c0::/29', '2c0f:f248::/32',
-];
-
-const cloudflare = new BlockList();
-for (const range of CLOUDFLARE_RANGES) {
-  const [network, prefix] = range.split('/') as [string, string];
-  cloudflare.addSubnet(network, Number(prefix), isIP(network) === 6 ? 'ipv6' : 'ipv4');
-}
 
 const LOG_INTERVAL_MS = 10_000;
 type Env = Record<string, string | undefined>;
@@ -43,6 +32,12 @@ function normalizeIp(value: string | null | undefined): string | null {
   return [high >> 8, high & 255, low >> 8, low & 255].join('.');
 }
 
+/** Constant-time check of the header Cloudflare adds. */
+function hasSecret(value: string | null | undefined, secret: string): boolean {
+  const digest = (text: string) => createHash('sha256').update(text).digest();
+  return Boolean(value) && timingSafeEqual(digest(value as string), digest(secret));
+}
+
 function isPrivate(ip: string): boolean {
   if (isIP(ip) === 4) {
     const [a, b] = ip.split('.').map(Number) as [number, number];
@@ -57,12 +52,13 @@ let reportedAt = -Infinity;
 
 /** True when the request must be refused. Logs at most one line per 10 seconds. */
 export function refuseDirect(
-  realIp: string | undefined, authorization: string | undefined, host: string | undefined, path: string, env: Env = process.env, now = Date.now(),
+  realIp: string | undefined, edgeSecret: string | undefined, authorization: string | undefined, host: string | undefined, path: string, env: Env = process.env, now = Date.now(),
 ): boolean {
   const setting = env.ORIGIN_GUARD?.trim().toLowerCase();
   if (setting === 'off' || authorization || !(env.RAILWAY_ENVIRONMENT_ID || env.RAILWAY_ENVIRONMENT)) return false;
+  const secret = env.ORIGIN_GUARD_SECRET?.trim();
   const peer = normalizeIp(realIp);
-  if (!peer || isPrivate(peer) || cloudflare.check(peer, isIP(peer) === 6 ? 'ipv6' : 'ipv4')) return false;
+  if (!secret || !peer || isPrivate(peer) || hasSecret(edgeSecret, secret)) return false;
   const enforce = setting === 'enforce';
   pending += 1;
   if (now - reportedAt >= LOG_INTERVAL_MS) {
